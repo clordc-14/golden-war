@@ -523,7 +523,7 @@ func _get_aimed_by_ids(target_player_id: String) -> Array[String]:
 	var players: Dictionary = room.get("players", {})
 	for player_id in room.get("player_order", []):
 		var player: Dictionary = players[player_id]
-		if player.get("gun_aim_target_id", "") == target_player_id:
+		if player.get("gun_aim_target_id", "") == target_player_id or player.get("cannon_aim_target_ids", []).has(target_player_id):
 			aimed_by_ids.append(_format_player_name(player_id))
 	return aimed_by_ids
 
@@ -632,6 +632,10 @@ func _format_action(action: Dictionary) -> String:
 			return "远离 " + _format_player_name(_action_target_id(action))
 		ActionTypesScript.ACTION_ESCAPE_AIM:
 			return "逃离瞄准"
+		ActionTypesScript.ACTION_ESCAPE_BOX:
+			return "逃出箱子"
+		ActionTypesScript.ACTION_UNLOCK_BOX:
+			return "开锁"
 		ActionTypesScript.ACTION_APPROACH:
 			return "靠近 " + _format_player_name(_action_target_id(action))
 		ActionTypesScript.ACTION_KNIFE_APPROACH:
@@ -640,6 +644,16 @@ func _format_action(action: Dictionary) -> String:
 			return "枪瞄准 " + _format_player_name(_action_target_id(action))
 		ActionTypesScript.ACTION_SHOVEL_APPROACH:
 			return "铲子靠近 " + _format_player_name(_action_target_id(action))
+		ActionTypesScript.ACTION_BOX_STUFF:
+			return "塞入箱子 " + _format_player_name(_action_target_id(action))
+		ActionTypesScript.ACTION_BOX_LOCK:
+			return "箱子上锁 " + _format_player_name(_action_target_id(action))
+		ActionTypesScript.ACTION_BOX_VACUUM:
+			return "抽空氧气 " + _format_player_name(_action_target_id(action))
+		ActionTypesScript.ACTION_CANNON_AIM:
+			return "大炮瞄准 " + _format_action_target_names(action)
+		ActionTypesScript.ACTION_CANNON_FIRE:
+			return "大炮开炮"
 		ActionTypesScript.ACTION_KNIFE_ATTACK:
 			return "小刀攻击 " + _format_player_name(_action_target_id(action))
 		ActionTypesScript.ACTION_GUN_SHOOT:
@@ -673,6 +687,33 @@ func _action_target_id(action: Dictionary) -> String:
 	return ""
 
 
+func _action_target_ids(action: Dictionary) -> Array[String]:
+	var target_ids: Array[String] = []
+	var payload_value = action.get("payload", {})
+	if typeof(payload_value) == TYPE_DICTIONARY:
+		var payload: Dictionary = payload_value
+		if payload.has("target_ids") and typeof(payload.get("target_ids")) == TYPE_ARRAY:
+			for target_id_value in payload.get("target_ids", []):
+				target_ids.append(str(target_id_value))
+			return target_ids
+		if payload.has("targetIds") and typeof(payload.get("targetIds")) == TYPE_ARRAY:
+			for target_id_value in payload.get("targetIds", []):
+				target_ids.append(str(target_id_value))
+			return target_ids
+
+	var single_target_id := _action_target_id(action)
+	if single_target_id != "":
+		target_ids.append(single_target_id)
+	return target_ids
+
+
+func _format_action_target_names(action: Dictionary) -> String:
+	var names: Array[String] = []
+	for target_id in _action_target_ids(action):
+		names.append(_format_player_name(target_id))
+	return _format_name_list(names)
+
+
 func _option_payload(option: Dictionary) -> Dictionary:
 	var payload_value = option.get("payload", {})
 	if typeof(payload_value) == TYPE_DICTIONARY:
@@ -693,6 +734,20 @@ func _format_item_name(item: String) -> String:
 			return "子弹"
 		ActionTypesScript.ITEM_SHOVEL:
 			return "铲子"
+		ActionTypesScript.ITEM_BOX:
+			return "箱子"
+		ActionTypesScript.ITEM_CANNON:
+			return "大炮"
+		ActionTypesScript.ITEM_CANNONBALL:
+			return "炮弹"
+		ActionTypesScript.ITEM_SUBSTITUTE:
+			return "替身"
+		ActionTypesScript.ITEM_COMPANY:
+			return "公司"
+		ActionTypesScript.ITEM_KEY:
+			return "钥匙"
+		ActionTypesScript.ITEM_SUBSTITUTE_SHIELD:
+			return "替身盾牌"
 		_:
 			return item
 

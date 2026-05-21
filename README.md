@@ -34,3 +34,7 @@ godot --headless --path . --script res://scripts/tests/DemoReadinessTest.gd
 项目已提供 Windows Desktop 导出预设，默认输出到 `builds/windows/GoldenWarDemo.exe`。导出前先跑一遍 `DemoReadinessTest.gd`，再用 Godot 的 Export 菜单或命令行导出。
 
 导出机器需要安装与编辑器版本匹配的 Godot Export Templates。本项目当前使用 Godot 4.6.2，对应模板目录通常是 `AppData/Roaming/Godot/export_templates/4.6.2.stable/`。
+
+## 后续开发计划
+
+当前阶段变更记录、完整玩法收尾安排、联机和公开试玩排期见 `docs/post-demo-development-roadmap.md`。

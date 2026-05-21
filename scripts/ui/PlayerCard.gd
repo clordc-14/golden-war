@@ -9,6 +9,7 @@ var money_label: Label
 var layer_label: Label
 var inventory_label: Label
 var aim_label: Label
+var control_label: Label
 var relation_label: Label
 var near_label: Label
 
@@ -23,6 +24,7 @@ func render(player: Dictionary, relation: String, is_current: bool, aimed_by_ids
 	layer_label.text = "层级：" + _format_layer(player.get("layer", ActionTypesScript.LAYER_UPPER))
 	inventory_label.text = _format_inventory(player.get("inventory", {}))
 	aim_label.text = "被瞄准：" + ("无" if aimed_by_ids.is_empty() else _join_names(aimed_by_ids))
+	control_label.text = _format_control_state(player)
 	relation_label.text = "与当前操作：" + _format_relation(relation)
 	near_label.text = "靠近对象：" + _format_distance_state(near_player_names)
 
@@ -41,6 +43,7 @@ func _ensure_ui() -> void:
 	layer_label = _make_label(14)
 	inventory_label = _make_label(14)
 	aim_label = _make_label(14)
+	control_label = _make_label(14)
 	relation_label = _make_label(14)
 	near_label = _make_label(14)
 
@@ -50,6 +53,7 @@ func _ensure_ui() -> void:
 	box.add_child(layer_label)
 	box.add_child(inventory_label)
 	box.add_child(aim_label)
+	box.add_child(control_label)
 	box.add_child(relation_label)
 	box.add_child(near_label)
 
@@ -66,12 +70,19 @@ func _apply_style(alive: bool, is_current: bool) -> void:
 
 
 func _format_inventory(inventory: Dictionary) -> String:
-	return "道具：刀 %d｜盾 %d｜枪 %d｜弹 %d｜铲 %d" % [
+	return "道具：刀 %d｜盾 %d｜枪 %d｜弹 %d｜箱 %d｜铲 %d｜炮 %d｜炮弹 %d｜替 %d｜替盾 %d｜司 %d｜钥 %d" % [
 		int(inventory.get("knife", 0)),
 		int(inventory.get("shield", 0)),
 		int(inventory.get("gun", 0)),
 		int(inventory.get("bullets", 0)),
+		int(inventory.get("box", 0)),
 		int(inventory.get("shovel", 0)),
+		int(inventory.get("cannon", 0)),
+		int(inventory.get("cannonballs", 0)),
+		int(inventory.get("substitute", 0)),
+		int(inventory.get("substituteShield", 0)),
+		int(inventory.get("company", 0)),
+		int(inventory.get("key", 0)),
 	]
 
 
@@ -97,6 +108,24 @@ func _format_relation(relation: String) -> String:
 			return "不同层"
 		_:
 			return relation
+
+
+func _format_control_state(player: Dictionary) -> String:
+	var parts: Array[String] = []
+	var box_state := str(player.get("box_state", ActionTypesScript.BOX_NONE))
+	match box_state:
+		ActionTypesScript.BOX_INSIDE:
+			parts.append("箱子：被塞入")
+		ActionTypesScript.BOX_LOCKED:
+			parts.append("箱子：上锁")
+
+	var cannon_targets: Array = player.get("cannon_aim_target_ids", [])
+	if not cannon_targets.is_empty():
+		parts.append("大炮瞄准：" + _join_names(cannon_targets))
+
+	if parts.is_empty():
+		return "控制状态：无"
+	return "控制状态：" + _join_names(parts)
 
 
 func _format_distance_state(near_player_names: Array[String]) -> String:

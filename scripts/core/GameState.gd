@@ -59,6 +59,7 @@ func start_next_round(room: Dictionary) -> Dictionary:
 		return room
 
 	room["round"] = int(room.get("round", 0)) + 1
+	_apply_round_start_income(room)
 	room["phase"] = ActionTypesScript.PHASE_RPS_SELECT
 	room["pending_rps"] = {}
 	room["action_player_queue"] = []
@@ -164,15 +165,29 @@ func get_available_actions(room: Dictionary, player_id: String, config: Dictiona
 	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_KNIFE, base_reason))
 	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_SHIELD, base_reason))
 	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_GUN, base_reason))
+	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_BOX, base_reason))
 	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_BULLET, base_reason))
 	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_SHOVEL, base_reason))
+	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_CANNON, base_reason))
+	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_CANNONBALL, base_reason))
+	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_SUBSTITUTE, base_reason))
+	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_COMPANY, base_reason))
+	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_KEY, base_reason))
+	actions.append(_make_buy_action_option(room, player_id, config, ActionTypesScript.ITEM_SUBSTITUTE_SHIELD, base_reason))
 	actions.append(_make_dig_action_option(room, player_id, base_reason))
 	_append_target_action_options(actions, room, player_id, ActionTypesScript.ACTION_APPROACH, "靠近", base_reason)
 	_append_target_action_options(actions, room, player_id, ActionTypesScript.ACTION_MOVE_AWAY, "远离", base_reason)
 	_append_target_action_options(actions, room, player_id, ActionTypesScript.ACTION_GUN_AIM, "枪瞄准", base_reason)
+	_append_target_action_options(actions, room, player_id, ActionTypesScript.ACTION_BOX_STUFF, "塞入箱子", base_reason)
+	_append_target_action_options(actions, room, player_id, ActionTypesScript.ACTION_BOX_LOCK, "箱子上锁", base_reason)
+	_append_target_action_options(actions, room, player_id, ActionTypesScript.ACTION_BOX_VACUUM, "抽空氧气", base_reason)
+	_append_cannon_aim_action_options(actions, room, player_id, base_reason)
 	_append_target_action_options(actions, room, player_id, ActionTypesScript.ACTION_KNIFE_ATTACK, "小刀攻击", base_reason)
 	_append_target_action_options(actions, room, player_id, ActionTypesScript.ACTION_GUN_SHOOT, "枪射击", base_reason)
 	_append_target_action_options(actions, room, player_id, ActionTypesScript.ACTION_SHOVEL_ATTACK, "铲子攻击", base_reason)
+	actions.append(_make_escape_box_action_option(room, player_id, base_reason))
+	actions.append(_make_unlock_box_action_option(room, player_id, base_reason))
+	actions.append(_make_cannon_fire_action_option(room, player_id, base_reason))
 	actions.append(_make_escape_aim_action_option(room, player_id, base_reason))
 	actions.append(_make_action_option(
 		ActionTypesScript.ACTION_PASS,
@@ -196,7 +211,7 @@ func validate_action(room: Dictionary, player_id: String, action: Dictionary, co
 		ActionTypesScript.ACTION_PASS:
 			return _validation(true)
 		ActionTypesScript.ACTION_EARN:
-			return _validation(true)
+			return _validate_earn_action(room, player_id)
 		ActionTypesScript.ACTION_BUY:
 			return _validate_buy_item(room, player_id, _action_item(action), config)
 		ActionTypesScript.ACTION_DIG:
@@ -205,6 +220,10 @@ func validate_action(room: Dictionary, player_id: String, action: Dictionary, co
 			return _validate_target_action(room, player_id, _action_target_id(action), action_type)
 		ActionTypesScript.ACTION_ESCAPE_AIM:
 			return _validate_escape_aim(room, player_id)
+		ActionTypesScript.ACTION_ESCAPE_BOX:
+			return _validate_escape_box(room, player_id)
+		ActionTypesScript.ACTION_UNLOCK_BOX:
+			return _validate_unlock_box(room, player_id)
 		ActionTypesScript.ACTION_APPROACH:
 			return _validate_target_action(room, player_id, _action_target_id(action), action_type)
 		ActionTypesScript.ACTION_KNIFE_APPROACH:
@@ -213,12 +232,22 @@ func validate_action(room: Dictionary, player_id: String, action: Dictionary, co
 			return _validate_target_action(room, player_id, _action_target_id(action), action_type)
 		ActionTypesScript.ACTION_SHOVEL_APPROACH:
 			return _validate_target_action(room, player_id, _action_target_id(action), action_type)
+		ActionTypesScript.ACTION_BOX_STUFF:
+			return _validate_target_action(room, player_id, _action_target_id(action), action_type)
+		ActionTypesScript.ACTION_BOX_LOCK:
+			return _validate_target_action(room, player_id, _action_target_id(action), action_type)
+		ActionTypesScript.ACTION_CANNON_AIM:
+			return _validate_cannon_aim(room, player_id, _action_target_ids(action))
 		ActionTypesScript.ACTION_KNIFE_ATTACK:
 			return _validate_attack_action(room, player_id, _action_target_id(action), action_type)
 		ActionTypesScript.ACTION_GUN_SHOOT:
 			return _validate_attack_action(room, player_id, _action_target_id(action), action_type)
 		ActionTypesScript.ACTION_SHOVEL_ATTACK:
 			return _validate_attack_action(room, player_id, _action_target_id(action), action_type)
+		ActionTypesScript.ACTION_BOX_VACUUM:
+			return _validate_attack_action(room, player_id, _action_target_id(action), action_type)
+		ActionTypesScript.ACTION_CANNON_FIRE:
+			return _validate_cannon_fire(room, player_id)
 		_:
 			return _validation(false, "未知行动")
 
@@ -268,7 +297,10 @@ func resolve_actions(room: Dictionary, config: Dictionary = {}) -> Dictionary:
 			continue
 		apply_action(room, player_id, action, config)
 
-	_resolve_attack_actions(room, action_player_queue, pending_actions)
+	var needs_reselect := _resolve_attack_actions(room, action_player_queue, pending_actions)
+	if needs_reselect:
+		return room
+
 	room["pending_actions"] = {}
 	room["action_player_queue"] = []
 	check_victory(room)
@@ -292,9 +324,11 @@ func apply_action(room: Dictionary, player_id: String, action: Dictionary, confi
 			add_event(room, "%s 放弃了行动。" % _player_name(room, player_id))
 			return _validation(true)
 		ActionTypesScript.ACTION_EARN:
-			player["money"] = int(player.get("money", 0)) + 1
-			add_event(room, "%s 赚取 1 金钱，当前金钱为 %d。" % [
+			var earn_amount := 1 + int(player.get("inventory", {}).get("substitute", 0))
+			player["money"] = int(player.get("money", 0)) + earn_amount
+			add_event(room, "%s 赚取 %d 金钱，当前金钱为 %d。" % [
 				_player_name(room, player_id),
+				earn_amount,
 				int(player.get("money", 0)),
 			])
 			return _validation(true)
@@ -306,6 +340,10 @@ func apply_action(room: Dictionary, player_id: String, action: Dictionary, confi
 			return _apply_move_away_action(room, player_id, action)
 		ActionTypesScript.ACTION_ESCAPE_AIM:
 			return _apply_escape_aim_action(room, player_id)
+		ActionTypesScript.ACTION_ESCAPE_BOX:
+			return _apply_escape_box_action(room, player_id)
+		ActionTypesScript.ACTION_UNLOCK_BOX:
+			return _apply_unlock_box_action(room, player_id)
 		ActionTypesScript.ACTION_APPROACH:
 			return _apply_approach_action(room, player_id, action, "基础行动", action_type)
 		ActionTypesScript.ACTION_KNIFE_APPROACH:
@@ -314,11 +352,21 @@ func apply_action(room: Dictionary, player_id: String, action: Dictionary, confi
 			return _apply_gun_aim_action(room, player_id, action)
 		ActionTypesScript.ACTION_SHOVEL_APPROACH:
 			return _apply_approach_action(room, player_id, action, "铲子", action_type)
+		ActionTypesScript.ACTION_BOX_STUFF:
+			return _apply_box_stuff_action(room, player_id, action)
+		ActionTypesScript.ACTION_BOX_LOCK:
+			return _apply_box_lock_action(room, player_id, action)
+		ActionTypesScript.ACTION_CANNON_AIM:
+			return _apply_cannon_aim_action(room, player_id, action)
 		ActionTypesScript.ACTION_KNIFE_ATTACK:
 			return _apply_attack_action(room, player_id, action, action_type)
 		ActionTypesScript.ACTION_GUN_SHOOT:
 			return _apply_attack_action(room, player_id, action, action_type)
 		ActionTypesScript.ACTION_SHOVEL_ATTACK:
+			return _apply_attack_action(room, player_id, action, action_type)
+		ActionTypesScript.ACTION_BOX_VACUUM:
+			return _apply_attack_action(room, player_id, action, action_type)
+		ActionTypesScript.ACTION_CANNON_FIRE:
 			return _apply_attack_action(room, player_id, action, action_type)
 		_:
 			add_event(room, "%s 的未知行动被忽略。" % _player_name(room, player_id))
@@ -335,10 +383,43 @@ func resolve_damage(room: Dictionary, attacker_id: String, target_id: String, at
 		return _validation(false, "目标已淘汰")
 
 	var inventory: Dictionary = target_player.get("inventory", {})
-	if int(inventory.get("shield", 0)) > 0:
+	if _attack_can_use_shield(attack_type) and int(inventory.get("shield", 0)) > 0:
 		inventory["shield"] = max(0, int(inventory.get("shield", 0)) - 1)
 		target_player["inventory"] = inventory
 		add_event(room, "%s 使用%s攻击 %s，%s 的盾牌抵挡了攻击并消耗 1 个盾牌。" % [
+			_player_name(room, attacker_id),
+			_attack_source_label(attack_type),
+			_player_name(room, target_id),
+			_player_name(room, target_id),
+		])
+		return {
+			"ok": true,
+			"blocked": true,
+			"reason": "",
+		}
+
+	if _attack_can_use_shield(attack_type) and int(inventory.get("substituteShield", 0)) > 0:
+		inventory["substituteShield"] = max(0, int(inventory.get("substituteShield", 0)) - 1)
+		target_player["inventory"] = inventory
+		add_event(room, "%s 使用%s攻击 %s，%s 的替身盾牌抵挡了攻击并消耗 1 个替身盾牌。" % [
+			_player_name(room, attacker_id),
+			_attack_source_label(attack_type),
+			_player_name(room, target_id),
+			_player_name(room, target_id),
+		])
+		return {
+			"ok": true,
+			"blocked": true,
+			"reason": "",
+		}
+
+	if _attack_can_use_substitute(attack_type) and int(inventory.get("substitute", 0)) > 0:
+		inventory["substitute"] = max(0, int(inventory.get("substitute", 0)) - 1)
+		target_player["inventory"] = inventory
+		if attack_type == ActionTypesScript.ACTION_BOX_VACUUM:
+			target_player["box_state"] = ActionTypesScript.BOX_INSIDE
+			target_player["boxed_by_player_id"] = attacker_id
+		add_event(room, "%s 使用%s攻击 %s，%s 的替身抵挡了攻击并消耗 1 个替身。" % [
 			_player_name(room, attacker_id),
 			_attack_source_label(attack_type),
 			_player_name(room, target_id),
@@ -431,6 +512,16 @@ func clear_invalid_relations_for_player(room: Dictionary, player_id: String) -> 
 
 		if other_player.get("gun_aim_target_id", "") == player_id:
 			other_player["gun_aim_target_id"] = ""
+		var cannon_targets: Array = other_player.get("cannon_aim_target_ids", [])
+		if cannon_targets.has(player_id):
+			cannon_targets.erase(player_id)
+			other_player["cannon_aim_target_ids"] = cannon_targets
+
+		if player.get("layer") != other_player.get("layer"):
+			var own_cannon_targets: Array = player.get("cannon_aim_target_ids", [])
+			if own_cannon_targets.has(other_id):
+				own_cannon_targets.erase(other_id)
+				player["cannon_aim_target_ids"] = own_cannon_targets
 
 	player["gun_aim_target_id"] = ""
 
@@ -450,8 +541,18 @@ func _clear_eliminated_player_relations(room: Dictionary, player_id: String) -> 
 		var other_player: Dictionary = players.get(other_id, {})
 		if other_player.get("gun_aim_target_id", "") == player_id:
 			other_player["gun_aim_target_id"] = ""
+		var cannon_targets: Array = other_player.get("cannon_aim_target_ids", [])
+		if cannon_targets.has(player_id):
+			cannon_targets.erase(player_id)
+			other_player["cannon_aim_target_ids"] = cannon_targets
+		if other_player.get("boxed_by_player_id", "") == player_id:
+			other_player["box_state"] = ActionTypesScript.BOX_NONE
+			other_player["boxed_by_player_id"] = ""
 
 	player["gun_aim_target_id"] = ""
+	player["cannon_aim_target_ids"] = []
+	player["box_state"] = ActionTypesScript.BOX_NONE
+	player["boxed_by_player_id"] = ""
 
 
 func add_event(room: Dictionary, message: String) -> void:
@@ -478,10 +579,40 @@ func _create_player(player_id: String, seat_index: int) -> Dictionary:
 			"shield": 0,
 			"gun": 0,
 			"bullets": 0,
+			"box": 0,
 			"shovel": 0,
+			"cannon": 0,
+			"cannonballs": 0,
+			"substitute": 0,
+			"substituteShield": 0,
+			"company": 0,
+			"key": 0,
 		},
 		"gun_aim_target_id": "",
+		"cannon_aim_target_ids": [],
+		"box_state": ActionTypesScript.BOX_NONE,
+		"boxed_by_player_id": "",
 	}
+
+
+func _apply_round_start_income(room: Dictionary) -> void:
+	var players: Dictionary = room.get("players", {})
+	for player_id_value in room.get("player_order", []):
+		var player_id := str(player_id_value)
+		var player: Dictionary = players.get(player_id, {})
+		if not player.get("alive", false):
+			continue
+
+		var inventory: Dictionary = player.get("inventory", {})
+		if int(inventory.get("company", 0)) <= 0:
+			continue
+
+		player["money"] = int(player.get("money", 0)) + int(inventory.get("company", 0))
+		add_event(room, "%s 的公司带来 %d 金钱，当前金钱为 %d。" % [
+			_player_name(room, player_id),
+			int(inventory.get("company", 0)),
+			int(player.get("money", 0)),
+		])
 
 
 func _first_alive_player_id(room: Dictionary) -> String:
@@ -539,13 +670,13 @@ func _action_player_ids_by_priority(action_player_queue: Array, pending_actions:
 
 func _action_priority(action_type: String) -> int:
 	match action_type:
-		ActionTypesScript.ACTION_ESCAPE_AIM, ActionTypesScript.ACTION_MOVE_AWAY, ActionTypesScript.ACTION_DIG:
+		ActionTypesScript.ACTION_ESCAPE_AIM, ActionTypesScript.ACTION_ESCAPE_BOX, ActionTypesScript.ACTION_UNLOCK_BOX, ActionTypesScript.ACTION_MOVE_AWAY, ActionTypesScript.ACTION_DIG:
 			return 0
 		ActionTypesScript.ACTION_EARN, ActionTypesScript.ACTION_BUY:
 			return 1
-		ActionTypesScript.ACTION_APPROACH, ActionTypesScript.ACTION_KNIFE_APPROACH, ActionTypesScript.ACTION_GUN_AIM, ActionTypesScript.ACTION_SHOVEL_APPROACH:
+		ActionTypesScript.ACTION_APPROACH, ActionTypesScript.ACTION_KNIFE_APPROACH, ActionTypesScript.ACTION_GUN_AIM, ActionTypesScript.ACTION_SHOVEL_APPROACH, ActionTypesScript.ACTION_BOX_STUFF, ActionTypesScript.ACTION_BOX_LOCK, ActionTypesScript.ACTION_CANNON_AIM:
 			return 2
-		ActionTypesScript.ACTION_KNIFE_ATTACK, ActionTypesScript.ACTION_GUN_SHOOT, ActionTypesScript.ACTION_SHOVEL_ATTACK:
+		ActionTypesScript.ACTION_KNIFE_ATTACK, ActionTypesScript.ACTION_GUN_SHOOT, ActionTypesScript.ACTION_SHOVEL_ATTACK, ActionTypesScript.ACTION_BOX_VACUUM, ActionTypesScript.ACTION_CANNON_FIRE:
 			return 3
 		_:
 			return 3
@@ -573,6 +704,12 @@ func _action_availability_reason(room: Dictionary, player_id: String) -> String:
 	return ""
 
 
+func _validate_earn_action(room: Dictionary, player_id: String) -> Dictionary:
+	if _player_box_state(room, player_id) != ActionTypesScript.BOX_NONE:
+		return _validation(false, "被困在箱子中不能赚钱")
+	return _validation(true)
+
+
 func _validate_buy_item(room: Dictionary, player_id: String, item: String, config: Dictionary) -> Dictionary:
 	if not _is_buyable_item(item):
 		return _validation(false, "未知购买项")
@@ -583,8 +720,16 @@ func _validate_buy_item(room: Dictionary, player_id: String, item: String, confi
 
 	var player: Dictionary = players[player_id]
 	var inventory: Dictionary = player.get("inventory", {})
+	var box_state := str(player.get("box_state", ActionTypesScript.BOX_NONE))
+	if box_state == ActionTypesScript.BOX_LOCKED and item != ActionTypesScript.ITEM_KEY:
+		return _validation(false, "被锁在箱子中只能购买钥匙")
+
 	if item == ActionTypesScript.ITEM_BULLET and int(inventory.get("gun", 0)) <= 0:
 		return _validation(false, "需要先拥有枪")
+	if item == ActionTypesScript.ITEM_CANNONBALL and int(inventory.get("cannon", 0)) <= 0:
+		return _validation(false, "需要先拥有大炮")
+	if item == ActionTypesScript.ITEM_SUBSTITUTE_SHIELD and int(inventory.get("substitute", 0)) <= 0:
+		return _validation(false, "需要先拥有替身")
 
 	var inventory_key := _inventory_key_for_item(item)
 	var current_count := int(inventory.get(inventory_key, 0))
@@ -607,6 +752,8 @@ func _validate_target_action(room: Dictionary, player_id: String, target_id: Str
 	var player: Dictionary = players[player_id]
 	var inventory: Dictionary = player.get("inventory", {})
 	var relation := get_relation_from_self(room, player_id, target_id)
+	if _player_box_state(room, player_id) != ActionTypesScript.BOX_NONE:
+		return _validation(false, "被困在箱子中不能执行该行动")
 
 	match action_type:
 		ActionTypesScript.ACTION_MOVE_AWAY:
@@ -635,6 +782,28 @@ func _validate_target_action(room: Dictionary, player_id: String, target_id: Str
 				return _validation(false, "目标不同层")
 			if player.get("gun_aim_target_id", "") == target_id:
 				return _validation(false, "已经瞄准该目标")
+		ActionTypesScript.ACTION_BOX_STUFF:
+			if int(inventory.get("box", 0)) <= 0:
+				return _validation(false, "没有箱子")
+			var stuff_near_validation := _validate_near_attack_relation(room, player_id, target_id)
+			if not stuff_near_validation.get("ok", false):
+				return stuff_near_validation
+			if _player_box_state(room, target_id) != ActionTypesScript.BOX_NONE:
+				return _validation(false, "目标已经在箱子流程中")
+		ActionTypesScript.ACTION_BOX_LOCK:
+			if int(inventory.get("box", 0)) <= 0:
+				return _validation(false, "没有箱子")
+			if relation == ActionTypesScript.RELATION_DIFFERENT_LAYER:
+				return _validation(false, "目标不同层")
+			if _player_box_state(room, target_id) != ActionTypesScript.BOX_INSIDE:
+				return _validation(false, "目标尚未被塞入箱子")
+			if str(players[target_id].get("boxed_by_player_id", "")) != player_id:
+				return _validation(false, "只能给自己塞入的箱子上锁")
+		ActionTypesScript.ACTION_CANNON_AIM:
+			if int(inventory.get("cannon", 0)) <= 0:
+				return _validation(false, "没有大炮")
+			if relation == ActionTypesScript.RELATION_DIFFERENT_LAYER:
+				return _validation(false, "目标不同层")
 		_:
 			return _validation(false, "未知目标行动")
 
@@ -648,6 +817,8 @@ func _validate_attack_action(room: Dictionary, player_id: String, target_id: Str
 
 	var player: Dictionary = players[player_id]
 	var inventory: Dictionary = player.get("inventory", {})
+	if _player_box_state(room, player_id) != ActionTypesScript.BOX_NONE:
+		return _validation(false, "被困在箱子中不能攻击")
 
 	match action_type:
 		ActionTypesScript.ACTION_KNIFE_ATTACK:
@@ -683,6 +854,20 @@ func _validate_attack_action(room: Dictionary, player_id: String, target_id: Str
 			if int(inventory.get("shovel", 0)) <= 0:
 				return _validation(false, "没有铲子")
 			return _validate_near_attack_relation(room, player_id, target_id)
+		ActionTypesScript.ACTION_BOX_VACUUM:
+			var box_target_validation := _validate_action_target(room, player_id, target_id)
+			if not box_target_validation.get("ok", false):
+				return box_target_validation
+			if int(inventory.get("box", 0)) <= 0:
+				return _validation(false, "没有箱子")
+			if get_relation_from_self(room, player_id, target_id) == ActionTypesScript.RELATION_DIFFERENT_LAYER:
+				return _validation(false, "目标不同层")
+			if _player_box_state(room, target_id) != ActionTypesScript.BOX_LOCKED:
+				return _validation(false, "目标箱子尚未上锁")
+			if str(players[target_id].get("boxed_by_player_id", "")) != player_id:
+				return _validation(false, "只能抽空自己锁住的箱子")
+		ActionTypesScript.ACTION_CANNON_FIRE:
+			return _validate_cannon_fire(room, player_id)
 		_:
 			return _validation(false, "未知攻击行动")
 
@@ -732,6 +917,8 @@ func _validate_dig_action(room: Dictionary, player_id: String) -> Dictionary:
 
 	var player: Dictionary = players[player_id]
 	var inventory: Dictionary = player.get("inventory", {})
+	if _player_box_state(room, player_id) != ActionTypesScript.BOX_NONE:
+		return _validation(false, "被困在箱子中不能挖地")
 	if int(inventory.get("shovel", 0)) <= 0:
 		return _validation(false, "没有铲子")
 
@@ -739,8 +926,66 @@ func _validate_dig_action(room: Dictionary, player_id: String) -> Dictionary:
 
 
 func _validate_escape_aim(room: Dictionary, player_id: String) -> Dictionary:
+	if _player_box_state(room, player_id) != ActionTypesScript.BOX_NONE:
+		return _validation(false, "被困在箱子中不能逃离瞄准")
 	if _aiming_player_ids(room, player_id).is_empty():
 		return _validation(false, "没有被瞄准")
+	return _validation(true)
+
+
+func _validate_escape_box(room: Dictionary, player_id: String) -> Dictionary:
+	if _player_box_state(room, player_id) != ActionTypesScript.BOX_INSIDE:
+		return _validation(false, "没有处于可逃出的箱子状态")
+	return _validation(true)
+
+
+func _validate_unlock_box(room: Dictionary, player_id: String) -> Dictionary:
+	var players: Dictionary = room.get("players", {})
+	var player: Dictionary = players.get(player_id, {})
+	if _player_box_state(room, player_id) != ActionTypesScript.BOX_LOCKED:
+		return _validation(false, "没有被锁在箱子中")
+
+	var inventory: Dictionary = player.get("inventory", {})
+	if int(inventory.get("key", 0)) <= 0:
+		return _validation(false, "需要钥匙")
+	return _validation(true)
+
+
+func _validate_cannon_aim(room: Dictionary, player_id: String, target_ids: Array[String]) -> Dictionary:
+	if target_ids.is_empty():
+		return _validation(false, "需要选择目标")
+	if target_ids.size() > 2:
+		return _validation(false, "大炮最多瞄准两个目标")
+
+	var seen: Array[String] = []
+	for target_id in target_ids:
+		if seen.has(target_id):
+			return _validation(false, "大炮目标不能重复")
+		seen.append(target_id)
+		var target_validation := _validate_target_action(room, player_id, target_id, ActionTypesScript.ACTION_CANNON_AIM)
+		if not target_validation.get("ok", false):
+			return target_validation
+	return _validation(true)
+
+
+func _validate_cannon_fire(room: Dictionary, player_id: String) -> Dictionary:
+	var players: Dictionary = room.get("players", {})
+	if not players.has(player_id):
+		return _validation(false, "未知玩家")
+
+	var player: Dictionary = players[player_id]
+	if _player_box_state(room, player_id) != ActionTypesScript.BOX_NONE:
+		return _validation(false, "被困在箱子中不能开炮")
+
+	var inventory: Dictionary = player.get("inventory", {})
+	if int(inventory.get("cannon", 0)) <= 0:
+		return _validation(false, "没有大炮")
+	if int(inventory.get("cannonballs", 0)) <= 0:
+		return _validation(false, "没有炮弹")
+
+	var valid_targets := _valid_cannon_target_ids(room, player_id)
+	if valid_targets.is_empty():
+		return _validation(false, "没有有效大炮瞄准目标")
 	return _validation(true)
 
 
@@ -768,6 +1013,14 @@ func _apply_buy_action(room: Dictionary, player_id: String, action: Dictionary, 
 		var gained_bullets := new_bullets - old_bullets
 		if gained_bullets > 0:
 			extra_text = "，获得 %d 发子弹" % gained_bullets
+	elif item == ActionTypesScript.ITEM_CANNON:
+		var cannonball_cap := _item_cap(config, ActionTypesScript.ITEM_CANNONBALL)
+		var old_cannonballs := int(inventory.get("cannonballs", 0))
+		var new_cannonballs: int = min(old_cannonballs + 1, cannonball_cap)
+		inventory["cannonballs"] = new_cannonballs
+		var gained_cannonballs := new_cannonballs - old_cannonballs
+		if gained_cannonballs > 0:
+			extra_text = "，获得 %d 枚炮弹" % gained_cannonballs
 
 	player["inventory"] = inventory
 	add_event(room, "%s 购买了%s，花费 %d 金钱%s，当前金钱为 %d。" % [
@@ -818,11 +1071,40 @@ func _apply_escape_aim_action(room: Dictionary, player_id: String) -> Dictionary
 	for aiming_player_id in aiming_ids:
 		var aiming_player: Dictionary = room.get("players", {}).get(aiming_player_id, {})
 		aiming_player["gun_aim_target_id"] = ""
+		var cannon_targets: Array = aiming_player.get("cannon_aim_target_ids", [])
+		if cannon_targets.has(player_id):
+			cannon_targets.erase(player_id)
+			aiming_player["cannon_aim_target_ids"] = cannon_targets
 
 	add_event(room, "%s 逃离了 %s 的瞄准。" % [
 		_player_name(room, player_id),
 		_player_name_list(room, aiming_ids),
 	])
+	return _validation(true)
+
+
+func _apply_escape_box_action(room: Dictionary, player_id: String) -> Dictionary:
+	var validation := _validate_escape_box(room, player_id)
+	if not validation.get("ok", false):
+		add_event(room, "%s 逃出箱子失败：%s。" % [_player_name(room, player_id), validation.get("reason", "未知原因")])
+		return validation
+
+	var player: Dictionary = room.get("players", {}).get(player_id, {})
+	player["box_state"] = ActionTypesScript.BOX_NONE
+	player["boxed_by_player_id"] = ""
+	add_event(room, "%s 逃出了箱子。" % _player_name(room, player_id))
+	return _validation(true)
+
+
+func _apply_unlock_box_action(room: Dictionary, player_id: String) -> Dictionary:
+	var validation := _validate_unlock_box(room, player_id)
+	if not validation.get("ok", false):
+		add_event(room, "%s 开锁失败：%s。" % [_player_name(room, player_id), validation.get("reason", "未知原因")])
+		return validation
+
+	var player: Dictionary = room.get("players", {}).get(player_id, {})
+	player["box_state"] = ActionTypesScript.BOX_INSIDE
+	add_event(room, "%s 使用钥匙打开了箱子锁，仍需要下一次行动逃出箱子。" % _player_name(room, player_id))
 	return _validation(true)
 
 
@@ -875,6 +1157,46 @@ func _apply_gun_aim_action(room: Dictionary, player_id: String, action: Dictiona
 	return _validation(true)
 
 
+func _apply_box_stuff_action(room: Dictionary, player_id: String, action: Dictionary) -> Dictionary:
+	var target_id := _action_target_id(action)
+	var validation := _validate_target_action(room, player_id, target_id, ActionTypesScript.ACTION_BOX_STUFF)
+	if not validation.get("ok", false):
+		add_event(room, "%s 塞入箱子失败：%s。" % [_player_name(room, player_id), validation.get("reason", "未知原因")])
+		return validation
+
+	var target_player: Dictionary = room.get("players", {}).get(target_id, {})
+	target_player["box_state"] = ActionTypesScript.BOX_INSIDE
+	target_player["boxed_by_player_id"] = player_id
+	add_event(room, "%s 将 %s 塞入箱子。" % [_player_name(room, player_id), _player_name(room, target_id)])
+	return _validation(true)
+
+
+func _apply_box_lock_action(room: Dictionary, player_id: String, action: Dictionary) -> Dictionary:
+	var target_id := _action_target_id(action)
+	var validation := _validate_target_action(room, player_id, target_id, ActionTypesScript.ACTION_BOX_LOCK)
+	if not validation.get("ok", false):
+		add_event(room, "%s 箱子上锁失败：%s。" % [_player_name(room, player_id), validation.get("reason", "未知原因")])
+		return validation
+
+	var target_player: Dictionary = room.get("players", {}).get(target_id, {})
+	target_player["box_state"] = ActionTypesScript.BOX_LOCKED
+	add_event(room, "%s 锁住了困住 %s 的箱子。" % [_player_name(room, player_id), _player_name(room, target_id)])
+	return _validation(true)
+
+
+func _apply_cannon_aim_action(room: Dictionary, player_id: String, action: Dictionary) -> Dictionary:
+	var target_ids := _action_target_ids(action)
+	var validation := _validate_cannon_aim(room, player_id, target_ids)
+	if not validation.get("ok", false):
+		add_event(room, "%s 大炮瞄准失败：%s。" % [_player_name(room, player_id), validation.get("reason", "未知原因")])
+		return validation
+
+	var player: Dictionary = room.get("players", {}).get(player_id, {})
+	player["cannon_aim_target_ids"] = target_ids.duplicate()
+	add_event(room, "%s 用大炮瞄准了 %s。" % [_player_name(room, player_id), _player_name_list(room, target_ids)])
+	return _validation(true)
+
+
 func _apply_attack_action(room: Dictionary, player_id: String, action: Dictionary, action_type: String) -> Dictionary:
 	var prepared_attack := _prepare_attack_action(room, player_id, action, action_type)
 	if not prepared_attack.get("ok", false):
@@ -889,9 +1211,10 @@ func _apply_attack_action(room: Dictionary, player_id: String, action: Dictionar
 	return resolve_damage(room, player_id, str(prepared_attack.get("target_id", "")), action_type)
 
 
-func _resolve_attack_actions(room: Dictionary, action_player_queue: Array, pending_actions: Dictionary) -> void:
+func _resolve_attack_actions(room: Dictionary, action_player_queue: Array, pending_actions: Dictionary) -> bool:
 	var players: Dictionary = room.get("players", {})
 	var prepared_attacks: Array[Dictionary] = []
+	var reselect_ids: Array[String] = []
 
 	for player_id_value in action_player_queue:
 		var player_id := str(player_id_value)
@@ -911,35 +1234,71 @@ func _resolve_attack_actions(room: Dictionary, action_player_queue: Array, pendi
 		if prepared_attack.get("ok", false):
 			prepared_attacks.append(prepared_attack)
 		else:
+			if _can_reselect_after_invalid_attack(str(prepared_attack.get("reason", ""))):
+				reselect_ids.append(player_id)
+				continue
 			add_event(room, "%s %s失败：%s。" % [
 				_player_name(room, player_id),
 				_attack_action_label(action_type),
 				prepared_attack.get("reason", "未知原因"),
 			])
 
+	if not reselect_ids.is_empty():
+		_start_reselect_action(room, reselect_ids)
+		return true
+
+	var handled_attackers := {}
+	for index in range(prepared_attacks.size()):
+		var prepared_attack: Dictionary = prepared_attacks[index]
+		var attacker_id := str(prepared_attack.get("attacker_id", ""))
+		if handled_attackers.has(attacker_id):
+			continue
+
+		var counter_index := _find_direct_counter_attack(prepared_attacks, index)
+		if counter_index == -1:
+			continue
+
+		var counter_attack: Dictionary = prepared_attacks[counter_index]
+		if _resolve_attack_conflict(room, prepared_attack, counter_attack):
+			handled_attackers[attacker_id] = true
+			handled_attackers[str(counter_attack.get("attacker_id", ""))] = true
+
+	var remaining_attacks: Array[Dictionary] = []
 	for prepared_attack in prepared_attacks:
+		if not handled_attackers.has(str(prepared_attack.get("attacker_id", ""))):
+			remaining_attacks.append(prepared_attack)
+
+	remaining_attacks.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		return _attack_threat_rank(str(left.get("attack_type", ""))) > _attack_threat_rank(str(right.get("attack_type", "")))
+	)
+
+	for prepared_attack in remaining_attacks:
 		_consume_attack_cost(room, str(prepared_attack.get("attacker_id", "")), str(prepared_attack.get("attack_type", "")))
 
-	for prepared_attack in prepared_attacks:
-		resolve_damage(
-			room,
-			str(prepared_attack.get("attacker_id", "")),
-			str(prepared_attack.get("target_id", "")),
-			str(prepared_attack.get("attack_type", ""))
-		)
+	for prepared_attack in remaining_attacks:
+		_apply_prepared_attack_damage(room, prepared_attack)
+
+	return false
 
 
 func _prepare_attack_action(room: Dictionary, player_id: String, action: Dictionary, action_type: String) -> Dictionary:
 	var requested_target_id := _action_target_id(action)
 	var target_id := _gun_shoot_target_id(room, player_id, requested_target_id) if action_type == ActionTypesScript.ACTION_GUN_SHOOT else requested_target_id
-	var validation := _validate_attack_action(room, player_id, target_id, action_type)
+	var target_ids: Array[String] = []
+	if action_type == ActionTypesScript.ACTION_CANNON_FIRE:
+		target_ids = _valid_cannon_target_ids(room, player_id)
+	else:
+		target_ids.append(target_id)
+	var validation := _validate_cannon_fire(room, player_id) if action_type == ActionTypesScript.ACTION_CANNON_FIRE else _validate_attack_action(room, player_id, target_id, action_type)
 	if not validation.get("ok", false):
 		return {
 			"ok": false,
 			"reason": validation.get("reason", "未知原因"),
 			"attacker_id": player_id,
 			"target_id": target_id,
+			"target_ids": target_ids,
 			"attack_type": action_type,
+			"conflict_choice": _action_conflict_choice(action),
 		}
 
 	return {
@@ -947,7 +1306,9 @@ func _prepare_attack_action(room: Dictionary, player_id: String, action: Diction
 		"reason": "",
 		"attacker_id": player_id,
 		"target_id": target_id,
+		"target_ids": target_ids,
 		"attack_type": action_type,
+		"conflict_choice": _action_conflict_choice(action),
 	}
 
 
@@ -971,8 +1332,137 @@ func _consume_attack_cost(room: Dictionary, player_id: String, action_type: Stri
 		ActionTypesScript.ACTION_SHOVEL_ATTACK:
 			inventory["shovel"] = max(0, int(inventory.get("shovel", 0)) - 1)
 			add_event(room, "%s 的铲子已消耗。" % _player_name(room, player_id))
+		ActionTypesScript.ACTION_CANNON_FIRE:
+			inventory["cannonballs"] = max(0, int(inventory.get("cannonballs", 0)) - 1)
+			add_event(room, "%s 消耗 1 枚炮弹，剩余 %d 枚。" % [
+				_player_name(room, player_id),
+				int(inventory.get("cannonballs", 0)),
+			])
 
 	player["inventory"] = inventory
+
+
+func _apply_prepared_attack_damage(room: Dictionary, prepared_attack: Dictionary) -> void:
+	var attack_type := str(prepared_attack.get("attack_type", ""))
+	var attacker_id := str(prepared_attack.get("attacker_id", ""))
+	var target_ids: Array = prepared_attack.get("target_ids", [])
+	if attack_type == ActionTypesScript.ACTION_CANNON_FIRE:
+		var valid_targets := _valid_cannon_target_ids(room, attacker_id)
+		for target_id in valid_targets:
+			resolve_damage(room, attacker_id, target_id, attack_type)
+		return
+
+	for target_id_value in target_ids:
+		var target_id := str(target_id_value)
+		if target_id == "":
+			continue
+		resolve_damage(room, attacker_id, target_id, attack_type)
+
+
+func _can_reselect_after_invalid_attack(reason: String) -> bool:
+	return [
+		"目标没有靠近",
+		"目标不同层",
+		"目标已淘汰",
+		"需要先瞄准目标或靠近目标",
+		"没有有效大炮瞄准目标",
+	].has(reason)
+
+
+func _start_reselect_action(room: Dictionary, player_ids: Array[String]) -> void:
+	room["phase"] = ActionTypesScript.PHASE_ACTION_SELECT
+	room["action_player_queue"] = player_ids.duplicate()
+	room["pending_actions"] = {}
+	room["current_player_id"] = player_ids[0] if not player_ids.is_empty() else ""
+	add_event(room, "%s 的原攻击目标状态已变化，需要重新选择本回合行动。" % _player_name_list(room, player_ids))
+
+
+func _find_direct_counter_attack(prepared_attacks: Array[Dictionary], attack_index: int) -> int:
+	var attack: Dictionary = prepared_attacks[attack_index]
+	var attacker_id := str(attack.get("attacker_id", ""))
+	var target_id := _prepared_primary_target_id(attack)
+	if target_id == "":
+		return -1
+
+	for index in range(prepared_attacks.size()):
+		if index == attack_index:
+			continue
+
+		var counter_attack: Dictionary = prepared_attacks[index]
+		if str(counter_attack.get("attacker_id", "")) != target_id:
+			continue
+		if _prepared_primary_target_id(counter_attack) == attacker_id:
+			return index
+
+	return -1
+
+
+func _resolve_attack_conflict(room: Dictionary, left_attack: Dictionary, right_attack: Dictionary) -> bool:
+	var left_choice := str(left_attack.get("conflict_choice", ""))
+	var right_choice := str(right_attack.get("conflict_choice", ""))
+	if not _is_valid_conflict_choice(left_choice) or not _is_valid_conflict_choice(right_choice):
+		return false
+
+	var winning_choice := _winning_rps_choice(left_choice, right_choice)
+	if winning_choice == "":
+		add_event(room, "%s 与 %s 互相攻击，攻击顺序石头剪刀布未分胜负，改为同时结算。" % [
+			_player_name(room, str(left_attack.get("attacker_id", ""))),
+			_player_name(room, str(right_attack.get("attacker_id", ""))),
+		])
+		return false
+
+	var first_attack := left_attack if left_choice == winning_choice else right_attack
+	var second_attack := right_attack if first_attack == left_attack else left_attack
+	var first_attacker_id := str(first_attack.get("attacker_id", ""))
+	var second_attacker_id := str(second_attack.get("attacker_id", ""))
+	add_event(room, "%s 与 %s 互相攻击，%s 的%s胜出，优先结算攻击。" % [
+		_player_name(room, first_attacker_id),
+		_player_name(room, second_attacker_id),
+		_player_name(room, first_attacker_id),
+		_rps_choice_label(winning_choice),
+	])
+
+	_consume_attack_cost(room, first_attacker_id, str(first_attack.get("attack_type", "")))
+	_apply_prepared_attack_damage(room, first_attack)
+
+	var players: Dictionary = room.get("players", {})
+	var second_player: Dictionary = players.get(second_attacker_id, {})
+	if second_player.get("alive", false):
+		_consume_attack_cost(room, second_attacker_id, str(second_attack.get("attack_type", "")))
+		_apply_prepared_attack_damage(room, second_attack)
+	else:
+		add_event(room, "%s 已被优先攻击淘汰，原攻击取消。" % _player_name(room, second_attacker_id))
+
+	return true
+
+
+func _prepared_primary_target_id(prepared_attack: Dictionary) -> String:
+	var target_ids: Array = prepared_attack.get("target_ids", [])
+	if target_ids.is_empty():
+		return ""
+	return str(target_ids[0])
+
+
+func _is_valid_conflict_choice(choice: String) -> bool:
+	return [
+		ActionTypesScript.RPS_ROCK,
+		ActionTypesScript.RPS_SCISSORS,
+		ActionTypesScript.RPS_PAPER,
+	].has(choice)
+
+
+func _attack_threat_rank(action_type: String) -> int:
+	match action_type:
+		ActionTypesScript.ACTION_BOX_VACUUM:
+			return 4
+		ActionTypesScript.ACTION_CANNON_FIRE:
+			return 3
+		ActionTypesScript.ACTION_GUN_SHOOT:
+			return 2
+		ActionTypesScript.ACTION_KNIFE_ATTACK, ActionTypesScript.ACTION_SHOVEL_ATTACK:
+			return 1
+		_:
+			return 0
 
 
 func _append_target_action_options(
@@ -1019,6 +1509,50 @@ func _append_target_action_options(
 		))
 
 
+func _append_cannon_aim_action_options(actions: Array, room: Dictionary, player_id: String, base_reason: String) -> void:
+	var target_ids: Array[String] = []
+	for target_id_value in room.get("player_order", []):
+		var target_id := str(target_id_value)
+		if target_id != player_id:
+			target_ids.append(target_id)
+
+	if target_ids.is_empty():
+		actions.append(_make_action_option(
+			ActionTypesScript.ACTION_CANNON_AIM,
+			"大炮瞄准",
+			false,
+			"没有可选目标",
+			{},
+			true
+		))
+		return
+
+	for target_id in target_ids:
+		_append_cannon_aim_option(actions, room, player_id, [target_id], base_reason)
+
+	for left_index in range(target_ids.size()):
+		for right_index in range(left_index + 1, target_ids.size()):
+			_append_cannon_aim_option(actions, room, player_id, [target_ids[left_index], target_ids[right_index]], base_reason)
+
+
+func _append_cannon_aim_option(actions: Array, room: Dictionary, player_id: String, target_ids: Array[String], base_reason: String) -> void:
+	var enabled := false
+	var reason := base_reason
+	if reason == "":
+		var validation := _validate_cannon_aim(room, player_id, target_ids)
+		enabled = bool(validation.get("ok", false))
+		reason = str(validation.get("reason", ""))
+
+	actions.append(_make_action_option(
+		ActionTypesScript.ACTION_CANNON_AIM,
+		"大炮瞄准 %s" % _player_name_list(room, target_ids),
+		enabled,
+		reason,
+		{"target_ids": target_ids.duplicate()},
+		true
+	))
+
+
 func _make_escape_aim_action_option(room: Dictionary, player_id: String, base_reason: String) -> Dictionary:
 	var enabled := false
 	var reason := base_reason
@@ -1030,6 +1564,60 @@ func _make_escape_aim_action_option(room: Dictionary, player_id: String, base_re
 	return _make_action_option(
 		ActionTypesScript.ACTION_ESCAPE_AIM,
 		"逃离瞄准",
+		enabled,
+		reason,
+		{},
+		false
+	)
+
+
+func _make_escape_box_action_option(room: Dictionary, player_id: String, base_reason: String) -> Dictionary:
+	var enabled := false
+	var reason := base_reason
+	if reason == "":
+		var validation := _validate_escape_box(room, player_id)
+		enabled = bool(validation.get("ok", false))
+		reason = str(validation.get("reason", ""))
+
+	return _make_action_option(
+		ActionTypesScript.ACTION_ESCAPE_BOX,
+		"逃出箱子",
+		enabled,
+		reason,
+		{},
+		false
+	)
+
+
+func _make_unlock_box_action_option(room: Dictionary, player_id: String, base_reason: String) -> Dictionary:
+	var enabled := false
+	var reason := base_reason
+	if reason == "":
+		var validation := _validate_unlock_box(room, player_id)
+		enabled = bool(validation.get("ok", false))
+		reason = str(validation.get("reason", ""))
+
+	return _make_action_option(
+		ActionTypesScript.ACTION_UNLOCK_BOX,
+		"开锁",
+		enabled,
+		reason,
+		{},
+		false
+	)
+
+
+func _make_cannon_fire_action_option(room: Dictionary, player_id: String, base_reason: String) -> Dictionary:
+	var enabled := false
+	var reason := base_reason
+	if reason == "":
+		var validation := _validate_cannon_fire(room, player_id)
+		enabled = bool(validation.get("ok", false))
+		reason = str(validation.get("reason", ""))
+
+	return _make_action_option(
+		ActionTypesScript.ACTION_CANNON_FIRE,
+		"大炮开炮",
 		enabled,
 		reason,
 		{},
@@ -1127,6 +1715,34 @@ func _action_target_id(action: Dictionary) -> String:
 	return ""
 
 
+func _action_target_ids(action: Dictionary) -> Array[String]:
+	var target_ids: Array[String] = []
+	var payload_value = action.get("payload", {})
+	if typeof(payload_value) == TYPE_DICTIONARY:
+		var payload: Dictionary = payload_value
+		if payload.has("target_ids") and typeof(payload.get("target_ids")) == TYPE_ARRAY:
+			for target_id_value in payload.get("target_ids", []):
+				target_ids.append(str(target_id_value))
+			return target_ids
+		if payload.has("targetIds") and typeof(payload.get("targetIds")) == TYPE_ARRAY:
+			for target_id_value in payload.get("targetIds", []):
+				target_ids.append(str(target_id_value))
+			return target_ids
+
+	var single_target_id := _action_target_id(action)
+	if single_target_id != "":
+		target_ids.append(single_target_id)
+	return target_ids
+
+
+func _action_conflict_choice(action: Dictionary) -> String:
+	var payload_value = action.get("payload", {})
+	if typeof(payload_value) == TYPE_DICTIONARY:
+		var payload: Dictionary = payload_value
+		return str(payload.get("conflict_choice", payload.get("conflictChoice", "")))
+	return str(action.get("conflict_choice", action.get("conflictChoice", "")))
+
+
 func _gun_shoot_target_id(room: Dictionary, player_id: String, requested_target_id: String) -> String:
 	if requested_target_id != "":
 		return requested_target_id
@@ -1134,6 +1750,27 @@ func _gun_shoot_target_id(room: Dictionary, player_id: String, requested_target_
 	var players: Dictionary = room.get("players", {})
 	var player: Dictionary = players.get(player_id, {})
 	return str(player.get("gun_aim_target_id", ""))
+
+
+func _player_box_state(room: Dictionary, player_id: String) -> String:
+	var players: Dictionary = room.get("players", {})
+	var player: Dictionary = players.get(player_id, {})
+	return str(player.get("box_state", ActionTypesScript.BOX_NONE))
+
+
+func _valid_cannon_target_ids(room: Dictionary, player_id: String) -> Array[String]:
+	var valid_targets: Array[String] = []
+	var players: Dictionary = room.get("players", {})
+	var player: Dictionary = players.get(player_id, {})
+	for target_id_value in player.get("cannon_aim_target_ids", []):
+		var target_id := str(target_id_value)
+		var target_player: Dictionary = players.get(target_id, {})
+		if target_player.is_empty() or not target_player.get("alive", false):
+			continue
+		if get_relation_from_self(room, player_id, target_id) == ActionTypesScript.RELATION_DIFFERENT_LAYER:
+			continue
+		valid_targets.append(target_id)
+	return valid_targets
 
 
 func _action_display_label(action: Dictionary) -> String:
@@ -1150,6 +1787,10 @@ func _action_display_label(action: Dictionary) -> String:
 			return "远离 " + _action_target_id(action)
 		ActionTypesScript.ACTION_ESCAPE_AIM:
 			return "逃离瞄准"
+		ActionTypesScript.ACTION_ESCAPE_BOX:
+			return "逃出箱子"
+		ActionTypesScript.ACTION_UNLOCK_BOX:
+			return "开锁"
 		ActionTypesScript.ACTION_APPROACH:
 			return "靠近 " + _action_target_id(action)
 		ActionTypesScript.ACTION_KNIFE_APPROACH:
@@ -1158,6 +1799,16 @@ func _action_display_label(action: Dictionary) -> String:
 			return "枪瞄准 " + _action_target_id(action)
 		ActionTypesScript.ACTION_SHOVEL_APPROACH:
 			return "铲子靠近 " + _action_target_id(action)
+		ActionTypesScript.ACTION_BOX_STUFF:
+			return "塞入箱子 " + _action_target_id(action)
+		ActionTypesScript.ACTION_BOX_LOCK:
+			return "箱子上锁 " + _action_target_id(action)
+		ActionTypesScript.ACTION_BOX_VACUUM:
+			return "抽空氧气 " + _action_target_id(action)
+		ActionTypesScript.ACTION_CANNON_AIM:
+			return "大炮瞄准 " + _player_name_list_from_action(action)
+		ActionTypesScript.ACTION_CANNON_FIRE:
+			return "大炮开炮"
 		ActionTypesScript.ACTION_KNIFE_ATTACK:
 			return "小刀攻击 " + _action_target_id(action)
 		ActionTypesScript.ACTION_GUN_SHOOT:
@@ -1173,6 +1824,8 @@ func _is_attack_action(action_type: String) -> bool:
 		ActionTypesScript.ACTION_KNIFE_ATTACK,
 		ActionTypesScript.ACTION_GUN_SHOOT,
 		ActionTypesScript.ACTION_SHOVEL_ATTACK,
+		ActionTypesScript.ACTION_BOX_VACUUM,
+		ActionTypesScript.ACTION_CANNON_FIRE,
 	].has(action_type)
 
 
@@ -1184,6 +1837,10 @@ func _attack_source_label(action_type: String) -> String:
 			return "枪"
 		ActionTypesScript.ACTION_SHOVEL_ATTACK:
 			return "铲子"
+		ActionTypesScript.ACTION_BOX_VACUUM:
+			return "箱子抽氧"
+		ActionTypesScript.ACTION_CANNON_FIRE:
+			return "大炮"
 		_:
 			return "未知武器"
 
@@ -1196,8 +1853,30 @@ func _attack_action_label(action_type: String) -> String:
 			return "枪射击"
 		ActionTypesScript.ACTION_SHOVEL_ATTACK:
 			return "铲子攻击"
+		ActionTypesScript.ACTION_BOX_VACUUM:
+			return "箱子抽氧"
+		ActionTypesScript.ACTION_CANNON_FIRE:
+			return "大炮开炮"
 		_:
 			return "攻击"
+
+
+func _attack_can_use_shield(action_type: String) -> bool:
+	return [
+		ActionTypesScript.ACTION_KNIFE_ATTACK,
+		ActionTypesScript.ACTION_GUN_SHOOT,
+		ActionTypesScript.ACTION_SHOVEL_ATTACK,
+	].has(action_type)
+
+
+func _attack_can_use_substitute(action_type: String) -> bool:
+	return [
+		ActionTypesScript.ACTION_KNIFE_ATTACK,
+		ActionTypesScript.ACTION_GUN_SHOOT,
+		ActionTypesScript.ACTION_SHOVEL_ATTACK,
+		ActionTypesScript.ACTION_BOX_VACUUM,
+		ActionTypesScript.ACTION_CANNON_FIRE,
+	].has(action_type)
 
 
 func _is_buyable_item(item: String) -> bool:
@@ -1207,12 +1886,21 @@ func _is_buyable_item(item: String) -> bool:
 		ActionTypesScript.ITEM_GUN,
 		ActionTypesScript.ITEM_BULLET,
 		ActionTypesScript.ITEM_SHOVEL,
+		ActionTypesScript.ITEM_BOX,
+		ActionTypesScript.ITEM_CANNON,
+		ActionTypesScript.ITEM_CANNONBALL,
+		ActionTypesScript.ITEM_SUBSTITUTE,
+		ActionTypesScript.ITEM_COMPANY,
+		ActionTypesScript.ITEM_KEY,
+		ActionTypesScript.ITEM_SUBSTITUTE_SHIELD,
 	].has(item)
 
 
 func _inventory_key_for_item(item: String) -> String:
 	if item == ActionTypesScript.ITEM_BULLET:
 		return "bullets"
+	if item == ActionTypesScript.ITEM_CANNONBALL:
+		return "cannonballs"
 	return item
 
 
@@ -1238,6 +1926,20 @@ func _default_item_price(item: String) -> int:
 			return 1
 		ActionTypesScript.ITEM_SHOVEL:
 			return 3
+		ActionTypesScript.ITEM_BOX:
+			return 2
+		ActionTypesScript.ITEM_CANNON:
+			return 5
+		ActionTypesScript.ITEM_CANNONBALL:
+			return 2
+		ActionTypesScript.ITEM_SUBSTITUTE:
+			return 6
+		ActionTypesScript.ITEM_COMPANY:
+			return 10
+		ActionTypesScript.ITEM_KEY:
+			return 1
+		ActionTypesScript.ITEM_SUBSTITUTE_SHIELD:
+			return 1
 		_:
 			return 0
 
@@ -1253,6 +1955,20 @@ func _default_item_cap(item: String) -> int:
 		ActionTypesScript.ITEM_GUN:
 			return 1
 		ActionTypesScript.ITEM_SHOVEL:
+			return 1
+		ActionTypesScript.ITEM_BOX:
+			return 1
+		ActionTypesScript.ITEM_CANNON:
+			return 1
+		ActionTypesScript.ITEM_CANNONBALL:
+			return 1
+		ActionTypesScript.ITEM_SUBSTITUTE:
+			return 1
+		ActionTypesScript.ITEM_COMPANY:
+			return 1
+		ActionTypesScript.ITEM_KEY:
+			return 1
+		ActionTypesScript.ITEM_SUBSTITUTE_SHIELD:
 			return 1
 		_:
 			return 0
@@ -1270,6 +1986,20 @@ func _item_label(item: String) -> String:
 			return "子弹"
 		ActionTypesScript.ITEM_SHOVEL:
 			return "铲子"
+		ActionTypesScript.ITEM_BOX:
+			return "箱子"
+		ActionTypesScript.ITEM_CANNON:
+			return "大炮"
+		ActionTypesScript.ITEM_CANNONBALL:
+			return "炮弹"
+		ActionTypesScript.ITEM_SUBSTITUTE:
+			return "替身"
+		ActionTypesScript.ITEM_COMPANY:
+			return "公司"
+		ActionTypesScript.ITEM_KEY:
+			return "钥匙"
+		ActionTypesScript.ITEM_SUBSTITUTE_SHIELD:
+			return "替身盾牌"
 		_:
 			return item
 
@@ -1339,6 +2069,8 @@ func _aiming_player_ids(room: Dictionary, target_player_id: String) -> Array[Str
 		var player: Dictionary = players.get(player_id, {})
 		if player.get("alive", false) and player.get("gun_aim_target_id", "") == target_player_id:
 			aiming_ids.append(player_id)
+		elif player.get("alive", false) and player.get("cannon_aim_target_ids", []).has(target_player_id):
+			aiming_ids.append(player_id)
 	return aiming_ids
 
 
@@ -1353,6 +2085,13 @@ func _player_name_list(room: Dictionary, player_ids: Array[String]) -> String:
 	for player_id in player_ids:
 		names.append(_player_name(room, player_id))
 	return _join_strings(names, "、")
+
+
+func _player_name_list_from_action(action: Dictionary) -> String:
+	var target_ids := _action_target_ids(action)
+	if target_ids.is_empty():
+		return "目标"
+	return _join_strings(target_ids, "、")
 
 
 func _join_strings(values: Array[String], separator: String) -> String:
