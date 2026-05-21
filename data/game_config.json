@@ -1,0 +1,24 @@
+{
+  "timers": {
+    "rpsSelectSeconds": 6,
+    "actionSelectSeconds": 20
+  },
+  "players": {
+    "minPlayers": 2,
+    "maxPlayers": 4
+  },
+  "prices": {
+    "knife": 1,
+    "shield": 1,
+    "gun": 2,
+    "bullet": 1,
+    "shovel": 3
+  },
+  "caps": {
+    "knife": 1,
+    "shield": 1,
+    "gun": 1,
+    "bullets": 3,
+    "shovel": 1
+  }
+}

@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/PlayerCard.gd" id="1_player_card"]
+
+[node name="PlayerCard" type="PanelContainer"]
+custom_minimum_size = Vector2(0, 168)
+script = ExtResource("1_player_card")

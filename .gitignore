@@ -1,0 +1,7 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+/builds/
+
+# Local Godot command-line check output
+/godot_*.log
