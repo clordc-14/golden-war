@@ -4,11 +4,13 @@ const ActionTypesScript := preload("res://scripts/core/ActionTypes.gd")
 const GameConfigScript := preload("res://scripts/core/GameConfig.gd")
 const GameStateScript := preload("res://scripts/core/GameState.gd")
 const TestScenariosScript := preload("res://scripts/core/TestScenarios.gd")
+const ActionPanelGroupsScript := preload("res://scripts/ui/ActionPanelGroups.gd")
 const PlayerCardScene := preload("res://scenes/ui/PlayerCard.tscn")
 
 var config_loader := GameConfigScript.new()
 var game_state := GameStateScript.new()
 var test_scenarios := TestScenariosScript.new()
+var action_panel_groups := ActionPanelGroupsScript.new()
 var config := {}
 var room := {}
 var current_player_count := 2
@@ -128,7 +130,7 @@ func _build_main_area() -> Control:
 
 func _build_bottom_bar() -> Control:
 	var panel := _make_panel(Color(0.13, 0.14, 0.13), Color(0.35, 0.38, 0.33))
-	panel.custom_minimum_size = Vector2(0, 260)
+	panel.custom_minimum_size = Vector2(0, 300)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
@@ -381,35 +383,39 @@ func _render_action_right_panel() -> void:
 
 
 func _render_action_options(available_actions: Array) -> void:
-	var enabled_actions: Array[Dictionary] = []
-	var disabled_actions: Array[Dictionary] = []
-	for option_value in available_actions:
-		var option: Dictionary = option_value
-		if bool(option.get("enabled", false)):
-			enabled_actions.append(option)
-		else:
-			disabled_actions.append(option)
+	var grouped_options := action_panel_groups.group_options_by_category(available_actions)
+	for category in action_panel_groups.get_category_order():
+		var options: Array = grouped_options.get(category, [])
+		if options.is_empty():
+			continue
 
-	_add_action_group("可执行行动", enabled_actions)
-	_add_action_group("暂不可用", disabled_actions)
+		_add_action_group(category, options)
 
 
-func _add_action_group(title: String, options: Array[Dictionary]) -> void:
+func _add_action_group(category: String, options: Array) -> void:
 	if options.is_empty():
 		return
 
-	var label := _make_body_label()
-	label.text = title
-	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	action_content.add_child(label)
+	var group_box := VBoxContainer.new()
+	group_box.add_theme_constant_override("separation", 6)
+	group_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	action_content.add_child(group_box)
+
+	var label := _make_action_group_label()
+	label.text = "%s（%d/%d 可用）" % [
+		action_panel_groups.category_label(category),
+		action_panel_groups.count_enabled_actions(options),
+		options.size(),
+	]
+	group_box.add_child(label)
 
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
-	action_content.add_child(grid)
+	group_box.add_child(grid)
 
-	for option in options:
+	for option in action_panel_groups.order_options(options):
 		grid.add_child(_make_action_button(option))
 
 
@@ -435,10 +441,10 @@ func _make_action_button(option: Dictionary) -> Button:
 	var reason := str(option.get("reason", ""))
 	button.text = str(option.get("label", "行动"))
 	if not enabled and reason != "":
-		button.text += "\n不可用：" + reason
-		button.tooltip_text = reason
+		button.tooltip_text = "不可用：" + reason
 	button.disabled = not enabled
 	button.custom_minimum_size = Vector2(190, 58)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.add_theme_font_size_override("font_size", 14)
 
 	var action := {
@@ -463,7 +469,8 @@ func _on_action_button_pressed(action: Dictionary) -> void:
 
 func _render_event_log() -> void:
 	var formatted_lines: Array[String] = []
-	for event_value in room.get("events", []):
+	var replay_events: Array = room.get("event_history", room.get("events", []))
+	for event_value in replay_events:
 		var event_text := str(event_value)
 		formatted_lines.append("[color=%s]%s[/color]" % [_event_color(event_text), event_text])
 	event_log.text = _join_lines(formatted_lines)
@@ -841,4 +848,12 @@ func _make_body_label() -> Label:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", 15)
 	label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return label
+
+
+func _make_action_group_label() -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", Color(0.88, 0.92, 0.82))
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return label

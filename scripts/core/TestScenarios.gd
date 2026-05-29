@@ -8,6 +8,12 @@ const SCENARIO_ECONOMY := "economy_shop"
 const SCENARIO_DISTANCE := "distance_aim"
 const SCENARIO_ATTACK := "attack_shield"
 const SCENARIO_DRAW := "draw_attack"
+const SCENARIO_BOX_CONTROL := "box_control"
+const SCENARIO_CANNON_STRIKE := "cannon_strike"
+const SCENARIO_SUBSTITUTE_DEFENSE := "substitute_defense"
+const SCENARIO_COMPANY_ENGINE := "company_engine"
+const SCENARIO_DEMO_TWO_PLAYER_ROUTE := "demo_two_player_route"
+const SCENARIO_DEMO_THREE_PLAYER_ROUTE := "demo_three_player_route"
 const SCENARIO_DEMO_REHEARSAL := "demo_rehearsal"
 
 
@@ -38,9 +44,45 @@ func list_scenarios() -> Array[Dictionary]:
 			"player_count": 2,
 		},
 		{
+			"id": SCENARIO_BOX_CONTROL,
+			"name": "箱子控制链",
+			"description": "P1 拥有箱子且已将 P2 塞入箱子，可直接测试上锁、抽空氧气、钥匙和逃出箱子。",
+			"player_count": 2,
+		},
+		{
+			"id": SCENARIO_CANNON_STRIKE,
+			"name": "大炮双目标",
+			"description": "P1 拥有大炮和炮弹，已瞄准 P2/P3，可直接测试双目标开炮、盾牌无效和替身抵挡。",
+			"player_count": 3,
+		},
+		{
+			"id": SCENARIO_SUBSTITUTE_DEFENSE,
+			"name": "替身防御",
+			"description": "P2 正在攻击拥有替身与替身盾牌的 P1，可直接测试替身盾牌优先抵挡和替身防御。",
+			"player_count": 2,
+		},
+		{
+			"id": SCENARIO_COMPANY_ENGINE,
+			"name": "公司收入",
+			"description": "P1 已拥有公司，可直接测试回合开始收入、公司持有上限和赚钱叠加。",
+			"player_count": 2,
+		},
+		{
+			"id": SCENARIO_DEMO_TWO_PLAYER_ROUTE,
+			"name": "2 人演示路线",
+			"description": "P1 已拥有小刀并靠近 P2，可直接演示行动结算、淘汰和胜利。",
+			"player_count": 2,
+		},
+		{
+			"id": SCENARIO_DEMO_THREE_PLAYER_ROUTE,
+			"name": "3 人演示路线",
+			"description": "P1 可演示箱子上锁和大炮双目标；P2 已在箱子中，P3 拥有替身。",
+			"player_count": 3,
+		},
+		{
 			"id": SCENARIO_DEMO_REHEARSAL,
-			"name": "演示包验收",
-			"description": "4 人局，P1 拥有首版核心道具，P2 有盾牌且已被瞄准，P3 在下层，用于演示核心状态和不可用原因。",
+			"name": "4 人演示包验收",
+			"description": "4 人局，P1 拥有完整首版核心道具，P2 有盾牌且已被瞄准，P3 在下层，P4 已在箱子中。",
 			"player_count": 4,
 		},
 	]
@@ -60,6 +102,18 @@ func create_room(scenario_id: String, config: Dictionary = {}) -> Dictionary:
 			_setup_attack_room(room, state)
 		SCENARIO_DRAW:
 			_setup_draw_room(room, state)
+		SCENARIO_BOX_CONTROL:
+			_setup_box_control_room(room, state)
+		SCENARIO_CANNON_STRIKE:
+			_setup_cannon_strike_room(room, state)
+		SCENARIO_SUBSTITUTE_DEFENSE:
+			_setup_substitute_defense_room(room, state)
+		SCENARIO_COMPANY_ENGINE:
+			_setup_company_engine_room(room)
+		SCENARIO_DEMO_TWO_PLAYER_ROUTE:
+			_setup_demo_two_player_route_room(room, state)
+		SCENARIO_DEMO_THREE_PLAYER_ROUTE:
+			_setup_demo_three_player_route_room(room, state)
 		SCENARIO_DEMO_REHEARSAL:
 			_setup_demo_rehearsal_room(room, state)
 		_:
@@ -125,15 +179,81 @@ func _setup_draw_room(room: Dictionary, state) -> void:
 	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
 
 
+func _setup_box_control_room(room: Dictionary, state) -> void:
+	_setup_action_phase(room, ["P1"])
+	room["players"]["P1"]["inventory"]["box"] = 1
+	room["players"]["P2"]["money"] = 1
+	room["players"]["P2"]["box_state"] = ActionTypesScript.BOX_INSIDE
+	room["players"]["P2"]["boxed_by_player_id"] = "P1"
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
+
+
+func _setup_cannon_strike_room(room: Dictionary, state) -> void:
+	_setup_action_phase(room, ["P1"])
+	room["players"]["P1"]["inventory"]["cannon"] = 1
+	room["players"]["P1"]["inventory"]["cannonballs"] = 1
+	room["players"]["P1"]["cannon_aim_target_ids"] = ["P2", "P3"]
+	room["players"]["P2"]["inventory"]["shield"] = 1
+	room["players"]["P3"]["inventory"]["substitute"] = 1
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_FAR)
+	state.set_pair_distance(room, "P1", "P3", ActionTypesScript.DISTANCE_FAR)
+
+
+func _setup_substitute_defense_room(room: Dictionary, state) -> void:
+	_setup_action_phase(room, ["P2"])
+	room["players"]["P1"]["inventory"]["substitute"] = 1
+	room["players"]["P1"]["inventory"]["substituteShield"] = 1
+	room["players"]["P2"]["inventory"]["knife"] = 1
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
+
+
+func _setup_company_engine_room(room: Dictionary) -> void:
+	_setup_action_phase(room, ["P1"])
+	room["players"]["P1"]["money"] = 2
+	room["players"]["P1"]["inventory"]["company"] = 1
+
+
+func _setup_demo_two_player_route_room(room: Dictionary, state) -> void:
+	_setup_action_phase(room, ["P1"])
+	room["players"]["P1"]["inventory"]["knife"] = 1
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
+
+
+func _setup_demo_three_player_route_room(room: Dictionary, state) -> void:
+	_setup_action_phase(room, ["P1"])
+	room["players"]["P1"]["inventory"]["box"] = 1
+	room["players"]["P1"]["inventory"]["cannon"] = 1
+	room["players"]["P1"]["inventory"]["cannonballs"] = 1
+	room["players"]["P1"]["cannon_aim_target_ids"] = ["P2", "P3"]
+	room["players"]["P2"]["money"] = 1
+	room["players"]["P2"]["box_state"] = ActionTypesScript.BOX_INSIDE
+	room["players"]["P2"]["boxed_by_player_id"] = "P1"
+	room["players"]["P3"]["inventory"]["substitute"] = 1
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
+	state.set_pair_distance(room, "P1", "P3", ActionTypesScript.DISTANCE_FAR)
+
+
 func _setup_demo_rehearsal_room(room: Dictionary, state) -> void:
 	_setup_action_phase(room, ["P1"])
-	room["players"]["P1"]["money"] = 4
+	room["players"]["P1"]["money"] = 12
 	room["players"]["P1"]["inventory"]["knife"] = 1
 	room["players"]["P1"]["inventory"]["gun"] = 1
 	room["players"]["P1"]["inventory"]["bullets"] = 1
 	room["players"]["P1"]["inventory"]["shovel"] = 1
+	room["players"]["P1"]["inventory"]["box"] = 1
+	room["players"]["P1"]["inventory"]["cannon"] = 1
+	room["players"]["P1"]["inventory"]["cannonballs"] = 1
+	room["players"]["P1"]["inventory"]["substitute"] = 1
+	room["players"]["P1"]["inventory"]["substituteShield"] = 1
+	room["players"]["P1"]["inventory"]["company"] = 1
+	room["players"]["P1"]["inventory"]["key"] = 1
 	room["players"]["P1"]["gun_aim_target_id"] = "P2"
+	room["players"]["P1"]["cannon_aim_target_ids"] = ["P2", "P4"]
 	room["players"]["P2"]["inventory"]["shield"] = 1
 	room["players"]["P3"]["layer"] = ActionTypesScript.LAYER_LOWER
+	room["players"]["P4"]["inventory"]["substitute"] = 1
+	room["players"]["P4"]["box_state"] = ActionTypesScript.BOX_INSIDE
+	room["players"]["P4"]["boxed_by_player_id"] = "P1"
 	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
+	state.set_pair_distance(room, "P1", "P4", ActionTypesScript.DISTANCE_NEAR)
 	state.clear_invalid_relations_for_player(room, "P3")

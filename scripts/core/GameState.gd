@@ -3,6 +3,8 @@ class_name GameState
 
 const ActionTypesScript := preload("res://scripts/core/ActionTypes.gd")
 
+const VISIBLE_EVENT_LIMIT := 80
+
 
 func create_local_room(player_count: int, config: Dictionary = {}) -> Dictionary:
 	var min_players := _read_config_int(config, "players", "minPlayers", 2)
@@ -22,6 +24,7 @@ func create_local_room(player_count: int, config: Dictionary = {}) -> Dictionary
 		"winner_id": "",
 		"result": "",
 		"events": [],
+		"event_history": [],
 	}
 
 	for index in range(normalized_count):
@@ -386,11 +389,12 @@ func resolve_damage(room: Dictionary, attacker_id: String, target_id: String, at
 	if _attack_can_use_shield(attack_type) and int(inventory.get("shield", 0)) > 0:
 		inventory["shield"] = max(0, int(inventory.get("shield", 0)) - 1)
 		target_player["inventory"] = inventory
-		add_event(room, "%s 使用%s攻击 %s，%s 的盾牌抵挡了攻击并消耗 1 个盾牌。" % [
+		add_event(room, "%s 使用%s攻击 %s，%s 的盾牌抵挡了攻击并消耗 1 个盾牌，剩余 %d 个盾牌。" % [
 			_player_name(room, attacker_id),
 			_attack_source_label(attack_type),
 			_player_name(room, target_id),
 			_player_name(room, target_id),
+			int(inventory.get("shield", 0)),
 		])
 		return {
 			"ok": true,
@@ -401,11 +405,12 @@ func resolve_damage(room: Dictionary, attacker_id: String, target_id: String, at
 	if _attack_can_use_shield(attack_type) and int(inventory.get("substituteShield", 0)) > 0:
 		inventory["substituteShield"] = max(0, int(inventory.get("substituteShield", 0)) - 1)
 		target_player["inventory"] = inventory
-		add_event(room, "%s 使用%s攻击 %s，%s 的替身盾牌抵挡了攻击并消耗 1 个替身盾牌。" % [
+		add_event(room, "%s 使用%s攻击 %s，%s 的替身盾牌抵挡了攻击并消耗 1 个替身盾牌，剩余 %d 个替身盾牌。" % [
 			_player_name(room, attacker_id),
 			_attack_source_label(attack_type),
 			_player_name(room, target_id),
 			_player_name(room, target_id),
+			int(inventory.get("substituteShield", 0)),
 		])
 		return {
 			"ok": true,
@@ -416,14 +421,18 @@ func resolve_damage(room: Dictionary, attacker_id: String, target_id: String, at
 	if _attack_can_use_substitute(attack_type) and int(inventory.get("substitute", 0)) > 0:
 		inventory["substitute"] = max(0, int(inventory.get("substitute", 0)) - 1)
 		target_player["inventory"] = inventory
+		var box_text := ""
 		if attack_type == ActionTypesScript.ACTION_BOX_VACUUM:
 			target_player["box_state"] = ActionTypesScript.BOX_INSIDE
 			target_player["boxed_by_player_id"] = attacker_id
-		add_event(room, "%s 使用%s攻击 %s，%s 的替身抵挡了攻击并消耗 1 个替身。" % [
+			box_text = "；箱子状态：%s" % _box_status_text(room, target_id)
+		add_event(room, "%s 使用%s攻击 %s，%s 的替身抵挡了攻击并消耗 1 个替身，剩余 %d 个替身%s。" % [
 			_player_name(room, attacker_id),
 			_attack_source_label(attack_type),
 			_player_name(room, target_id),
 			_player_name(room, target_id),
+			int(inventory.get("substitute", 0)),
+			box_text,
 		])
 		return {
 			"ok": true,
@@ -433,7 +442,7 @@ func resolve_damage(room: Dictionary, attacker_id: String, target_id: String, at
 
 	target_player["alive"] = false
 	_clear_eliminated_player_relations(room, target_id)
-	add_event(room, "%s 使用%s攻击 %s，%s 被淘汰，相关靠近关系和枪瞄准已清理。" % [
+	add_event(room, "%s 使用%s攻击 %s，%s 被淘汰，相关靠近关系、枪瞄准、大炮瞄准和箱子状态已清理。" % [
 		_player_name(room, attacker_id),
 		_attack_source_label(attack_type),
 		_player_name(room, target_id),
@@ -558,11 +567,15 @@ func _clear_eliminated_player_relations(room: Dictionary, player_id: String) -> 
 func add_event(room: Dictionary, message: String) -> void:
 	if not room.has("events"):
 		room["events"] = []
+	if not room.has("event_history"):
+		room["event_history"] = []
 
 	var round_number := int(room.get("round", 0))
-	room["events"].append("第 %d 回合：%s" % [round_number, message])
+	var event_text := "第 %d 回合：%s" % [round_number, message]
+	room["event_history"].append(event_text)
+	room["events"].append(event_text)
 
-	while room["events"].size() > 80:
+	while room["events"].size() > VISIBLE_EVENT_LIMIT:
 		room["events"].pop_front()
 
 
@@ -1092,7 +1105,10 @@ func _apply_escape_box_action(room: Dictionary, player_id: String) -> Dictionary
 	var player: Dictionary = room.get("players", {}).get(player_id, {})
 	player["box_state"] = ActionTypesScript.BOX_NONE
 	player["boxed_by_player_id"] = ""
-	add_event(room, "%s 逃出了箱子。" % _player_name(room, player_id))
+	add_event(room, "%s 逃出了箱子；箱子状态：%s。" % [
+		_player_name(room, player_id),
+		_box_status_text(room, player_id),
+	])
 	return _validation(true)
 
 
@@ -1104,7 +1120,10 @@ func _apply_unlock_box_action(room: Dictionary, player_id: String) -> Dictionary
 
 	var player: Dictionary = room.get("players", {}).get(player_id, {})
 	player["box_state"] = ActionTypesScript.BOX_INSIDE
-	add_event(room, "%s 使用钥匙打开了箱子锁，仍需要下一次行动逃出箱子。" % _player_name(room, player_id))
+	add_event(room, "%s 使用钥匙打开了箱子锁，钥匙不消耗，仍需要下一次行动逃出箱子；箱子状态：%s。" % [
+		_player_name(room, player_id),
+		_box_status_text(room, player_id),
+	])
 	return _validation(true)
 
 
@@ -1167,7 +1186,11 @@ func _apply_box_stuff_action(room: Dictionary, player_id: String, action: Dictio
 	var target_player: Dictionary = room.get("players", {}).get(target_id, {})
 	target_player["box_state"] = ActionTypesScript.BOX_INSIDE
 	target_player["boxed_by_player_id"] = player_id
-	add_event(room, "%s 将 %s 塞入箱子。" % [_player_name(room, player_id), _player_name(room, target_id)])
+	add_event(room, "%s 将 %s 塞入箱子；箱子状态：%s。" % [
+		_player_name(room, player_id),
+		_player_name(room, target_id),
+		_box_status_text(room, target_id),
+	])
 	return _validation(true)
 
 
@@ -1180,7 +1203,11 @@ func _apply_box_lock_action(room: Dictionary, player_id: String, action: Diction
 
 	var target_player: Dictionary = room.get("players", {}).get(target_id, {})
 	target_player["box_state"] = ActionTypesScript.BOX_LOCKED
-	add_event(room, "%s 锁住了困住 %s 的箱子。" % [_player_name(room, player_id), _player_name(room, target_id)])
+	add_event(room, "%s 锁住了困住 %s 的箱子；箱子状态：%s。" % [
+		_player_name(room, player_id),
+		_player_name(room, target_id),
+		_box_status_text(room, target_id),
+	])
 	return _validation(true)
 
 
@@ -1215,6 +1242,7 @@ func _resolve_attack_actions(room: Dictionary, action_player_queue: Array, pendi
 	var players: Dictionary = room.get("players", {})
 	var prepared_attacks: Array[Dictionary] = []
 	var reselect_ids: Array[String] = []
+	var reselect_reasons: Array[String] = []
 
 	for player_id_value in action_player_queue:
 		var player_id := str(player_id_value)
@@ -1234,17 +1262,23 @@ func _resolve_attack_actions(room: Dictionary, action_player_queue: Array, pendi
 		if prepared_attack.get("ok", false):
 			prepared_attacks.append(prepared_attack)
 		else:
-			if _can_reselect_after_invalid_attack(str(prepared_attack.get("reason", ""))):
+			var reason := str(prepared_attack.get("reason", "未知原因"))
+			if _can_reselect_after_invalid_attack(reason):
 				reselect_ids.append(player_id)
+				reselect_reasons.append("%s 的%s失效：%s" % [
+					_player_name(room, player_id),
+					_attack_action_label(action_type),
+					reason,
+				])
 				continue
 			add_event(room, "%s %s失败：%s。" % [
 				_player_name(room, player_id),
 				_attack_action_label(action_type),
-				prepared_attack.get("reason", "未知原因"),
+				reason,
 			])
 
 	if not reselect_ids.is_empty():
-		_start_reselect_action(room, reselect_ids)
+		_start_reselect_action(room, reselect_ids, reselect_reasons)
 		return true
 
 	var handled_attackers := {}
@@ -1271,11 +1305,30 @@ func _resolve_attack_actions(room: Dictionary, action_player_queue: Array, pendi
 	remaining_attacks.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		return _attack_threat_rank(str(left.get("attack_type", ""))) > _attack_threat_rank(str(right.get("attack_type", "")))
 	)
+	if remaining_attacks.size() > 1:
+		add_event(room, "剩余攻击按威胁等级结算：%s。" % _prepared_attack_order_summary(room, remaining_attacks))
 
 	for prepared_attack in remaining_attacks:
-		_consume_attack_cost(room, str(prepared_attack.get("attacker_id", "")), str(prepared_attack.get("attack_type", "")))
+		var attacker_id := str(prepared_attack.get("attacker_id", ""))
+		var attack_type := str(prepared_attack.get("attack_type", ""))
+		var attacker: Dictionary = players.get(attacker_id, {})
+		if not attacker.get("alive", false):
+			add_event(room, "%s 已在本轮攻击结算中被淘汰，原%s取消且不消耗道具。" % [
+				_player_name(room, attacker_id),
+				_attack_action_label(attack_type),
+			])
+			continue
 
-	for prepared_attack in remaining_attacks:
+		var current_validation := _validate_prepared_attack_current(room, prepared_attack)
+		if not current_validation.get("ok", false):
+			add_event(room, "%s 的%s取消：%s。" % [
+				_player_name(room, attacker_id),
+				_attack_action_label(attack_type),
+				current_validation.get("reason", "目标状态已变化"),
+			])
+			continue
+
+		_consume_attack_cost(room, attacker_id, attack_type)
 		_apply_prepared_attack_damage(room, prepared_attack)
 
 	return false
@@ -1348,15 +1401,33 @@ func _apply_prepared_attack_damage(room: Dictionary, prepared_attack: Dictionary
 	var target_ids: Array = prepared_attack.get("target_ids", [])
 	if attack_type == ActionTypesScript.ACTION_CANNON_FIRE:
 		var valid_targets := _valid_cannon_target_ids(room, attacker_id)
+		add_event(room, "%s 的%s开始结算，当前有效目标：%s。" % [
+			_player_name(room, attacker_id),
+			_attack_action_label(attack_type),
+			_player_name_list(room, valid_targets),
+		])
 		for target_id in valid_targets:
 			resolve_damage(room, attacker_id, target_id, attack_type)
 		return
 
+	add_event(room, "%s 的%s开始结算，目标：%s。" % [
+		_player_name(room, attacker_id),
+		_attack_action_label(attack_type),
+		_player_name_list(room, _prepared_target_ids_as_strings(prepared_attack)),
+	])
 	for target_id_value in target_ids:
 		var target_id := str(target_id_value)
 		if target_id == "":
 			continue
 		resolve_damage(room, attacker_id, target_id, attack_type)
+
+
+func _validate_prepared_attack_current(room: Dictionary, prepared_attack: Dictionary) -> Dictionary:
+	var attack_type := str(prepared_attack.get("attack_type", ""))
+	var attacker_id := str(prepared_attack.get("attacker_id", ""))
+	if attack_type == ActionTypesScript.ACTION_CANNON_FIRE:
+		return _validate_cannon_fire(room, attacker_id)
+	return _validate_attack_action(room, attacker_id, _prepared_primary_target_id(prepared_attack), attack_type)
 
 
 func _can_reselect_after_invalid_attack(reason: String) -> bool:
@@ -1369,12 +1440,16 @@ func _can_reselect_after_invalid_attack(reason: String) -> bool:
 	].has(reason)
 
 
-func _start_reselect_action(room: Dictionary, player_ids: Array[String]) -> void:
+func _start_reselect_action(room: Dictionary, player_ids: Array[String], reasons: Array[String]) -> void:
 	room["phase"] = ActionTypesScript.PHASE_ACTION_SELECT
 	room["action_player_queue"] = player_ids.duplicate()
 	room["pending_actions"] = {}
 	room["current_player_id"] = player_ids[0] if not player_ids.is_empty() else ""
-	add_event(room, "%s 的原攻击目标状态已变化，需要重新选择本回合行动。" % _player_name_list(room, player_ids))
+	var reason_text := "原因：%s。" % _join_strings(reasons, "；") if not reasons.is_empty() else "原因：目标状态变化。"
+	add_event(room, "%s 的原攻击目标状态已变化，需要重新选择本回合行动。%s" % [
+		_player_name_list(room, player_ids),
+		reason_text,
+	])
 
 
 func _find_direct_counter_attack(prepared_attacks: Array[Dictionary], attack_index: int) -> int:
@@ -1401,25 +1476,36 @@ func _resolve_attack_conflict(room: Dictionary, left_attack: Dictionary, right_a
 	var left_choice := str(left_attack.get("conflict_choice", ""))
 	var right_choice := str(right_attack.get("conflict_choice", ""))
 	if not _is_valid_conflict_choice(left_choice) or not _is_valid_conflict_choice(right_choice):
+		add_event(room, "%s 与 %s 互相攻击，但攻击顺序石头剪刀布选择不完整，按威胁等级继续结算。冲突选择：%s。" % [
+			_player_name(room, str(left_attack.get("attacker_id", ""))),
+			_player_name(room, str(right_attack.get("attacker_id", ""))),
+			_conflict_choice_summary(room, left_attack, right_attack),
+		])
+		if _attack_threat_rank(str(left_attack.get("attack_type", ""))) == _attack_threat_rank(str(right_attack.get("attack_type", ""))):
+			_resolve_simultaneous_attack_pair(room, left_attack, right_attack)
+			return true
 		return false
 
 	var winning_choice := _winning_rps_choice(left_choice, right_choice)
 	if winning_choice == "":
-		add_event(room, "%s 与 %s 互相攻击，攻击顺序石头剪刀布未分胜负，改为同时结算。" % [
+		add_event(room, "%s 与 %s 互相攻击，攻击顺序石头剪刀布未分胜负，改为同时结算。冲突选择：%s。" % [
 			_player_name(room, str(left_attack.get("attacker_id", ""))),
 			_player_name(room, str(right_attack.get("attacker_id", ""))),
+			_conflict_choice_summary(room, left_attack, right_attack),
 		])
-		return false
+		_resolve_simultaneous_attack_pair(room, left_attack, right_attack)
+		return true
 
 	var first_attack := left_attack if left_choice == winning_choice else right_attack
 	var second_attack := right_attack if first_attack == left_attack else left_attack
 	var first_attacker_id := str(first_attack.get("attacker_id", ""))
 	var second_attacker_id := str(second_attack.get("attacker_id", ""))
-	add_event(room, "%s 与 %s 互相攻击，%s 的%s胜出，优先结算攻击。" % [
+	add_event(room, "%s 与 %s 互相攻击，%s 的%s胜出，优先结算攻击。冲突选择：%s。" % [
 		_player_name(room, first_attacker_id),
 		_player_name(room, second_attacker_id),
 		_player_name(room, first_attacker_id),
 		_rps_choice_label(winning_choice),
+		_conflict_choice_summary(room, left_attack, right_attack),
 	])
 
 	_consume_attack_cost(room, first_attacker_id, str(first_attack.get("attack_type", "")))
@@ -1431,9 +1517,50 @@ func _resolve_attack_conflict(room: Dictionary, left_attack: Dictionary, right_a
 		_consume_attack_cost(room, second_attacker_id, str(second_attack.get("attack_type", "")))
 		_apply_prepared_attack_damage(room, second_attack)
 	else:
-		add_event(room, "%s 已被优先攻击淘汰，原攻击取消。" % _player_name(room, second_attacker_id))
+		add_event(room, "%s 已被优先攻击淘汰，原攻击取消。取消原因：攻击冲突中后手攻击者已不再存活。" % _player_name(room, second_attacker_id))
 
 	return true
+
+
+func _resolve_simultaneous_attack_pair(room: Dictionary, left_attack: Dictionary, right_attack: Dictionary) -> void:
+	_consume_attack_cost(room, str(left_attack.get("attacker_id", "")), str(left_attack.get("attack_type", "")))
+	_consume_attack_cost(room, str(right_attack.get("attacker_id", "")), str(right_attack.get("attack_type", "")))
+	_apply_prepared_attack_damage(room, left_attack)
+	_apply_prepared_attack_damage(room, right_attack)
+
+
+func _conflict_choice_summary(room: Dictionary, left_attack: Dictionary, right_attack: Dictionary) -> String:
+	var left_attacker_id := str(left_attack.get("attacker_id", ""))
+	var right_attacker_id := str(right_attack.get("attacker_id", ""))
+	var left_choice := str(left_attack.get("conflict_choice", ""))
+	var right_choice := str(right_attack.get("conflict_choice", ""))
+	return "%s=%s，%s=%s" % [
+		_player_name(room, left_attacker_id),
+		_rps_choice_label(left_choice),
+		_player_name(room, right_attacker_id),
+		_rps_choice_label(right_choice),
+	]
+
+
+func _prepared_attack_order_summary(room: Dictionary, prepared_attacks: Array[Dictionary]) -> String:
+	var parts: Array[String] = []
+	for prepared_attack in prepared_attacks:
+		var attacker_id := str(prepared_attack.get("attacker_id", ""))
+		var attack_type := str(prepared_attack.get("attack_type", ""))
+		parts.append("%s 的%s(威胁等级 %d，目标 %s)" % [
+			_player_name(room, attacker_id),
+			_attack_action_label(attack_type),
+			_attack_threat_rank(attack_type),
+			_player_name_list(room, _prepared_target_ids_as_strings(prepared_attack)),
+		])
+	return _join_strings(parts, " -> ")
+
+
+func _prepared_target_ids_as_strings(prepared_attack: Dictionary) -> Array[String]:
+	var target_ids: Array[String] = []
+	for target_id_value in prepared_attack.get("target_ids", []):
+		target_ids.append(str(target_id_value))
+	return target_ids
 
 
 func _prepared_primary_target_id(prepared_attack: Dictionary) -> String:
@@ -1758,6 +1885,27 @@ func _player_box_state(room: Dictionary, player_id: String) -> String:
 	return str(player.get("box_state", ActionTypesScript.BOX_NONE))
 
 
+func _box_status_text(room: Dictionary, player_id: String) -> String:
+	var players: Dictionary = room.get("players", {})
+	var player: Dictionary = players.get(player_id, {})
+	var box_state := str(player.get("box_state", ActionTypesScript.BOX_NONE))
+	var controller_id := str(player.get("boxed_by_player_id", ""))
+	var controller_text := "无控制者" if controller_id == "" else "%s 控制" % _player_name(room, controller_id)
+	return "%s，%s" % [_box_state_label(box_state), controller_text]
+
+
+func _box_state_label(box_state: String) -> String:
+	match box_state:
+		ActionTypesScript.BOX_INSIDE:
+			return "被塞入箱子"
+		ActionTypesScript.BOX_LOCKED:
+			return "已上锁"
+		ActionTypesScript.BOX_NONE:
+			return "未处于箱子流程"
+		_:
+			return box_state
+
+
 func _valid_cannon_target_ids(room: Dictionary, player_id: String) -> Array[String]:
 	var valid_targets: Array[String] = []
 	var players: Dictionary = room.get("players", {})
@@ -2050,6 +2198,8 @@ func _rps_summary(room: Dictionary) -> String:
 
 func _rps_choice_label(choice: String) -> String:
 	match choice:
+		"":
+			return "未选择"
 		ActionTypesScript.RPS_ROCK:
 			return "石头"
 		ActionTypesScript.RPS_SCISSORS:

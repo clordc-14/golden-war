@@ -6,9 +6,10 @@
 
 - 2 至 4 名本地玩家轮流操作。
 - 回合流程：石头剪刀布、行动选择、统一结算、胜负检查。
-- 核心道具：小刀、盾牌、枪、子弹、铲子。
-- 核心状态：存活/淘汰、金钱、上层/下层、远离/靠近/不同层、枪瞄准。
-- 测试场景入口：经济购买、距离层级、攻击盾牌、同时攻击平局、演示包验收。
+- 核心道具：小刀、盾牌、枪、子弹、铲子、箱子、大炮、炮弹、替身、替身盾牌、公司、钥匙。
+- 核心状态：存活/淘汰、金钱、上层/下层、远离/靠近/不同层、枪瞄准、大炮双目标瞄准、箱子状态。
+- 测试场景入口：经济购买、距离层级、攻击盾牌、同时攻击平局、箱子控制链、大炮双目标、替身防御、公司收入、2-4 人演示包验收。
+- 玩法冻结记录：`docs/day-7-gameplay-freeze.md` 标记当前 `v0.2 local full rules` 范围和后续 backlog。
 
 ## 本地运行
 
@@ -27,14 +28,15 @@ godot --headless --path . --script res://scripts/tests/DistanceAimFlowTest.gd
 godot --headless --path . --script res://scripts/tests/AttackDefenseFlowTest.gd
 godot --headless --path . --script res://scripts/tests/TestScenarioFlowTest.gd
 godot --headless --path . --script res://scripts/tests/DemoReadinessTest.gd
+godot --headless --path . --script res://scripts/tests/GameplayFreezeReadinessTest.gd
 ```
 
 ## 演示包准备
 
-项目已提供 Windows Desktop 导出预设，默认输出到 `builds/windows/GoldenWarDemo.exe`。导出前先跑一遍 `DemoReadinessTest.gd`，再用 Godot 的 Export 菜单或命令行导出。
+项目已提供 Windows Desktop 导出预设，默认输出到 `builds/windows/GoldenWarDemo.exe`。导出前先跑一遍 `DemoReadinessTest.gd`，并按 `docs/day-6-demo-acceptance.md` 复核 2-4 人演示路线，再用 Godot 的 Export 菜单或命令行导出。
 
 导出机器需要安装与编辑器版本匹配的 Godot Export Templates。本项目当前使用 Godot 4.6.2，对应模板目录通常是 `AppData/Roaming/Godot/export_templates/4.6.2.stable/`。
 
 ## 后续开发计划
 
-当前阶段变更记录、完整玩法收尾安排、联机和公开试玩排期见 `docs/post-demo-development-roadmap.md`。
+当前阶段变更记录、完整玩法收尾安排、联机和公开试玩排期见 `docs/post-demo-development-roadmap.md`；第 7 天玩法冻结范围见 `docs/day-7-gameplay-freeze.md`。

@@ -36,10 +36,19 @@ func _test_company_purchase_uses_configured_price_and_cap() -> bool:
 
 	state.submit_action(room, "P1", {"type": ActionTypesScript.ACTION_BUY, "payload": {"item": ActionTypesScript.ITEM_COMPANY}}, {})
 	var p1_inventory: Dictionary = room["players"]["P1"].get("inventory", {})
-	return (
+	if not (
 		_expect(int(p1_inventory.get("company", 0)) == 1, "company is purchased")
-		and _expect(int(room["players"]["P1"].get("money", 0)) == 0, "company costs 10")
-	)
+		and _expect(int(room["players"]["P1"].get("money", 0)) == 1, "company costs 10, then pays next-round income")
+	):
+		return false
+
+	room["players"]["P1"]["money"] = 20
+	_give_turn(room, ["P1"])
+	var validation := state.validate_action(room, "P1", {
+		"type": ActionTypesScript.ACTION_BUY,
+		"payload": {"item": ActionTypesScript.ITEM_COMPANY},
+	}, {})
+	return _expect(not bool(validation.get("ok", true)), "company cap prevents second purchase")
 
 
 func _give_turn(room: Dictionary, action_player_queue: Array[String]) -> void:
