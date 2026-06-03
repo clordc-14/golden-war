@@ -31,6 +31,11 @@ var restart_button: Button
 var load_scenario_button: Button
 var setup_controls: HBoxContainer
 var utility_controls: HBoxContainer
+var cannon_aim_selecting := false
+var cannon_aim_player_id := ""
+var cannon_aim_target_ids: Array[String] = []
+var reaction_duel_started_msec := 0
+var reaction_duel_player_id := ""
 
 
 func _ready() -> void:
@@ -277,6 +282,8 @@ func _render_relations(reference_player_id: String) -> void:
 	lines.append("下层：" + _format_name_list(lower_names))
 	lines.append("")
 	lines.append("参照玩家：" + _format_player_name(reference_player_id))
+	lines.append("本回合特殊道具：" + _format_special_spawn(room.get("active_special_item", {})))
+	lines.append("下一回合预告：" + _format_special_spawn(room.get("next_special_item", {})))
 
 	lines.append("距离状态：")
 	for player_id_value in room.get("player_order", []):
@@ -305,6 +312,10 @@ func _render_relations(reference_player_id: String) -> void:
 func _render_action_area(phase: String) -> void:
 	_clear_children(action_content)
 	setup_controls.visible = phase == ActionTypesScript.PHASE_SETUP
+	if phase != ActionTypesScript.PHASE_ACTION_SELECT:
+		_clear_cannon_aim_selection()
+	if phase != ActionTypesScript.PHASE_REACTION_DUEL:
+		_clear_reaction_duel_timer()
 
 	match phase:
 		ActionTypesScript.PHASE_SETUP:
@@ -313,6 +324,8 @@ func _render_action_area(phase: String) -> void:
 			_render_rps_panel()
 		ActionTypesScript.PHASE_ACTION_SELECT:
 			_render_action_right_panel()
+		ActionTypesScript.PHASE_REACTION_DUEL:
+			_render_reaction_duel_panel()
 		ActionTypesScript.PHASE_GAME_OVER:
 			_add_action_text(_format_game_result())
 		_:
@@ -378,18 +391,68 @@ func _render_action_right_panel() -> void:
 	lines.append("已锁定：" + ("无" if pending_action_lines.is_empty() else _join_lines_with_separator(pending_action_lines, "，")))
 	_add_action_text(_join_lines(lines))
 
+	if cannon_aim_selecting and cannon_aim_player_id != current_player_id:
+		_clear_cannon_aim_selection()
+	if cannon_aim_selecting:
+		_render_cannon_aim_panel(current_player_id)
+		return
+
 	var available_actions := game_state.get_available_actions(room, current_player_id, config)
 	_render_action_options(available_actions)
+
+
+func _render_reaction_duel_panel() -> void:
+	var current_player_id: String = room.get("current_player_id", "")
+	_ensure_reaction_duel_timer(current_player_id)
+
+	var reaction_duel: Dictionary = room.get("reaction_duel", {})
+	var reaction_times: Dictionary = reaction_duel.get("reaction_times", {})
+	var participant_names: Array[String] = []
+	var submitted_lines: Array[String] = []
+	for player_id_value in reaction_duel.get("participants", []):
+		var player_id := str(player_id_value)
+		participant_names.append(_format_player_name(player_id))
+		if reaction_times.has(player_id):
+			submitted_lines.append("%s：%d ms" % [
+				_format_player_name(player_id),
+				int(reaction_times[player_id]),
+			])
+
+	var lines: Array[String] = []
+	lines.append("牛仔对决")
+	lines.append("参与者：" + _format_name_list(participant_names))
+	lines.append("当前拔枪：" + _format_player_name(current_player_id))
+	lines.append("已点击：" + ("无" if submitted_lines.is_empty() else _join_lines_with_separator(submitted_lines, "，")))
+	_add_action_text(_join_lines(lines))
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	action_content.add_child(row)
+
+	var fire_button := Button.new()
+	fire_button.text = "拔枪"
+	fire_button.custom_minimum_size = Vector2(190, 58)
+	fire_button.add_theme_font_size_override("font_size", 18)
+	fire_button.pressed.connect(_on_reaction_duel_fire_pressed)
+	row.add_child(fire_button)
+
+	var timeout_button := Button.new()
+	timeout_button.text = "未点击"
+	timeout_button.custom_minimum_size = Vector2(190, 58)
+	timeout_button.add_theme_font_size_override("font_size", 18)
+	timeout_button.pressed.connect(_on_reaction_duel_timeout_pressed)
+	row.add_child(timeout_button)
 
 
 func _render_action_options(available_actions: Array) -> void:
 	var grouped_options := action_panel_groups.group_options_by_category(available_actions)
 	for category in action_panel_groups.get_category_order():
 		var options: Array = grouped_options.get(category, [])
-		if options.is_empty():
+		var visible_options := _enabled_action_options(options)
+		if visible_options.is_empty():
 			continue
 
-		_add_action_group(category, options)
+		_add_action_group(category, visible_options)
 
 
 func _add_action_group(category: String, options: Array) -> void:
@@ -402,10 +465,9 @@ func _add_action_group(category: String, options: Array) -> void:
 	action_content.add_child(group_box)
 
 	var label := _make_action_group_label()
-	label.text = "%s（%d/%d 可用）" % [
+	label.text = "%s（%d 可用）" % [
 		action_panel_groups.category_label(category),
 		action_panel_groups.count_enabled_actions(options),
-		options.size(),
 	]
 	group_box.add_child(label)
 
@@ -451,19 +513,167 @@ func _make_action_button(option: Dictionary) -> Button:
 		"type": str(option.get("type", "")),
 		"payload": _option_payload(option),
 	}
-	button.pressed.connect(func(): _on_action_button_pressed(action))
+	button.pressed.connect(func(): _on_action_button_pressed(action, option))
 	return button
+
+
+func _render_cannon_aim_panel(player_id: String) -> void:
+	var selected_names: Array[String] = []
+	for target_id in cannon_aim_target_ids:
+		selected_names.append(_format_player_name(target_id))
+
+	var lines: Array[String] = []
+	lines.append("大炮瞄准：第 %d 次选择" % (cannon_aim_target_ids.size() + 1))
+	lines.append("已选目标：" + ("无" if selected_names.is_empty() else _format_name_list(selected_names)))
+	_add_action_text(_join_lines(lines))
+
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	action_content.add_child(grid)
+
+	for target_id in _cannon_aim_candidate_ids(player_id):
+		grid.add_child(_make_cannon_aim_target_button(target_id))
+
+	var skip_label := "放弃瞄准" if cannon_aim_target_ids.is_empty() else "放弃第二目标"
+	grid.add_child(_make_cannon_aim_skip_button(skip_label))
+
+
+func _make_cannon_aim_target_button(target_id: String) -> Button:
+	var button := Button.new()
+	button.text = "瞄准 " + _format_player_name(target_id)
+	button.custom_minimum_size = Vector2(190, 58)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 14)
+	button.pressed.connect(func(): _on_cannon_aim_target_pressed(target_id))
+	return button
+
+
+func _make_cannon_aim_skip_button(label_text: String) -> Button:
+	var button := Button.new()
+	button.text = label_text
+	button.custom_minimum_size = Vector2(190, 58)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 14)
+	button.pressed.connect(_on_cannon_aim_skip_pressed)
+	return button
+
+
+func _start_cannon_aim_selection(player_id: String) -> void:
+	cannon_aim_selecting = true
+	cannon_aim_player_id = player_id
+	cannon_aim_target_ids = []
+	_render_room()
+
+
+func _clear_cannon_aim_selection() -> void:
+	cannon_aim_selecting = false
+	cannon_aim_player_id = ""
+	cannon_aim_target_ids = []
+
+
+func _ensure_reaction_duel_timer(player_id: String) -> void:
+	if reaction_duel_player_id == player_id and reaction_duel_started_msec > 0:
+		return
+	reaction_duel_player_id = player_id
+	reaction_duel_started_msec = Time.get_ticks_msec()
+
+
+func _clear_reaction_duel_timer() -> void:
+	reaction_duel_player_id = ""
+	reaction_duel_started_msec = 0
+
+
+func _cannon_aim_candidate_ids(player_id: String) -> Array[String]:
+	var candidate_ids: Array[String] = []
+	for target_id_value in room.get("player_order", []):
+		var target_id := str(target_id_value)
+		if target_id == player_id or cannon_aim_target_ids.has(target_id):
+			continue
+
+		var trial_target_ids := cannon_aim_target_ids.duplicate()
+		trial_target_ids.append(target_id)
+		var validation := game_state.validate_action(room, player_id, {
+			"type": ActionTypesScript.ACTION_CANNON_AIM,
+			"payload": {"target_ids": trial_target_ids},
+		}, config)
+		if validation.get("ok", false):
+			candidate_ids.append(target_id)
+	return candidate_ids
+
+
+func _on_cannon_aim_target_pressed(target_id: String) -> void:
+	if not cannon_aim_selecting:
+		return
+	if not cannon_aim_target_ids.has(target_id):
+		cannon_aim_target_ids.append(target_id)
+
+	if cannon_aim_target_ids.size() >= 2 or _cannon_aim_candidate_ids(cannon_aim_player_id).is_empty():
+		_submit_cannon_aim_selection()
+	else:
+		_render_room()
+
+
+func _on_cannon_aim_skip_pressed() -> void:
+	if cannon_aim_target_ids.is_empty():
+		_clear_cannon_aim_selection()
+		_render_room()
+		return
+	_submit_cannon_aim_selection()
+
+
+func _submit_cannon_aim_selection() -> void:
+	var player_id := cannon_aim_player_id
+	var target_ids := cannon_aim_target_ids.duplicate()
+	_clear_cannon_aim_selection()
+	game_state.submit_action(room, player_id, {
+		"type": ActionTypesScript.ACTION_CANNON_AIM,
+		"payload": {"target_ids": target_ids},
+	}, config)
+	_render_room()
+
+
+func _enabled_action_options(options: Array) -> Array:
+	var enabled_options: Array = []
+	for option_value in options:
+		var option: Dictionary = option_value
+		if bool(option.get("enabled", false)):
+			enabled_options.append(option)
+	return enabled_options
 
 
 func _on_rps_choice_pressed(choice: String) -> void:
 	var current_player_id: String = room.get("current_player_id", "")
+	_clear_cannon_aim_selection()
 	game_state.submit_rps(room, current_player_id, choice)
 	_render_room()
 
 
-func _on_action_button_pressed(action: Dictionary) -> void:
+func _on_action_button_pressed(action: Dictionary, option: Dictionary = {}) -> void:
 	var current_player_id: String = room.get("current_player_id", "")
+	var payload: Dictionary = option.get("payload", {})
+	if str(action.get("type", "")) == ActionTypesScript.ACTION_CANNON_AIM and str(payload.get("selection_mode", "")) == "two_step":
+		_start_cannon_aim_selection(current_player_id)
+		return
+
+	_clear_cannon_aim_selection()
 	game_state.submit_action(room, current_player_id, action, config)
+	_render_room()
+
+
+func _on_reaction_duel_fire_pressed() -> void:
+	var current_player_id: String = room.get("current_player_id", "")
+	var elapsed_ms := float(Time.get_ticks_msec() - reaction_duel_started_msec)
+	_clear_reaction_duel_timer()
+	game_state.submit_reaction_duel(room, current_player_id, elapsed_ms, config)
+	_render_room()
+
+
+func _on_reaction_duel_timeout_pressed() -> void:
+	var current_player_id: String = room.get("current_player_id", "")
+	_clear_reaction_duel_timer()
+	game_state.submit_reaction_duel(room, current_player_id, -1.0, config)
 	_render_room()
 
 
@@ -471,7 +681,7 @@ func _render_event_log() -> void:
 	var formatted_lines: Array[String] = []
 	var replay_events: Array = room.get("event_history", room.get("events", []))
 	for event_value in replay_events:
-		var event_text := str(event_value)
+		var event_text := game_state.event_text(event_value)
 		formatted_lines.append("[color=%s]%s[/color]" % [_event_color(event_text), event_text])
 	event_log.text = _join_lines(formatted_lines)
 	event_log.call_deferred("scroll_to_line", max(0, event_log.get_line_count() - 1))
@@ -486,6 +696,8 @@ func _event_color(event_text: String) -> String:
 		return "#a9d18e"
 	if event_text.contains("购买") or event_text.contains("赚取"):
 		return "#8fc7ef"
+	if event_text.contains("特殊道具") or event_text.contains("临时保护") or event_text.contains("反制瞄准") or event_text.contains("强制换层"):
+		return "#d7c36a"
 	if event_text.contains("淘汰") or event_text.contains("攻击") or event_text.contains("射击"):
 		return "#f0a36e"
 	if event_text.contains("测试场景"):
@@ -570,6 +782,8 @@ func _format_phase(phase: String) -> String:
 			return "行动选择"
 		ActionTypesScript.PHASE_ACTION_RESOLVE:
 			return "行动结算"
+		ActionTypesScript.PHASE_REACTION_DUEL:
+			return "牛仔对决"
 		ActionTypesScript.PHASE_GAME_OVER:
 			return "游戏结束"
 		_:
@@ -582,6 +796,8 @@ func _format_timer(phase: String) -> String:
 			return "%d 秒" % int(config.get("timers", {}).get("rpsSelectSeconds", 6))
 		ActionTypesScript.PHASE_ACTION_SELECT:
 			return "%d 秒" % int(config.get("timers", {}).get("actionSelectSeconds", 20))
+		ActionTypesScript.PHASE_REACTION_DUEL:
+			return "%d 秒" % int(config.get("timers", {}).get("reactionDuelSeconds", 5))
 		_:
 			return "--"
 
@@ -661,6 +877,14 @@ func _format_action(action: Dictionary) -> String:
 			return "大炮瞄准 " + _format_action_target_names(action)
 		ActionTypesScript.ACTION_CANNON_FIRE:
 			return "大炮开炮"
+		ActionTypesScript.ACTION_PICK_SPECIAL_ITEM:
+			return "获取特殊道具 " + _format_special_item_name(_action_special_item_type(action))
+		ActionTypesScript.ACTION_USE_COUNTER_AIM:
+			return _format_counter_aim_action(action)
+		ActionTypesScript.ACTION_USE_TEMPORARY_PROTECTION:
+			return "使用临时保护"
+		ActionTypesScript.ACTION_USE_FORCE_LAYER_SWAP:
+			return "使用强制换层"
 		ActionTypesScript.ACTION_KNIFE_ATTACK:
 			return "小刀攻击 " + _format_player_name(_action_target_id(action))
 		ActionTypesScript.ACTION_GUN_SHOOT:
@@ -714,6 +938,69 @@ func _action_target_ids(action: Dictionary) -> Array[String]:
 	return target_ids
 
 
+func _action_special_item_type(action: Dictionary) -> String:
+	var payload_value = action.get("payload", {})
+	if typeof(payload_value) == TYPE_DICTIONARY:
+		var payload: Dictionary = payload_value
+		if payload.has("item_type"):
+			return str(payload.get("item_type", ""))
+		if payload.has("itemType"):
+			return str(payload.get("itemType", ""))
+		if payload.has("item"):
+			return str(payload.get("item", ""))
+	if action.has("item_type"):
+		return str(action.get("item_type", ""))
+	if action.has("itemType"):
+		return str(action.get("itemType", ""))
+	if action.has("item"):
+		return str(action.get("item", ""))
+	return ""
+
+
+func _action_aiming_player_id(action: Dictionary) -> String:
+	var payload_value = action.get("payload", {})
+	if typeof(payload_value) == TYPE_DICTIONARY:
+		var payload: Dictionary = payload_value
+		if payload.has("aiming_player_id"):
+			return str(payload.get("aiming_player_id", ""))
+		if payload.has("aimingPlayerId"):
+			return str(payload.get("aimingPlayerId", ""))
+	if action.has("aiming_player_id"):
+		return str(action.get("aiming_player_id", ""))
+	if action.has("aimingPlayerId"):
+		return str(action.get("aimingPlayerId", ""))
+	return ""
+
+
+func _action_redirect_target_id(action: Dictionary) -> String:
+	var payload_value = action.get("payload", {})
+	if typeof(payload_value) == TYPE_DICTIONARY:
+		var payload: Dictionary = payload_value
+		if payload.has("redirect_target_id"):
+			return str(payload.get("redirect_target_id", ""))
+		if payload.has("redirectTargetId"):
+			return str(payload.get("redirectTargetId", ""))
+	if action.has("redirect_target_id"):
+		return str(action.get("redirect_target_id", ""))
+	if action.has("redirectTargetId"):
+		return str(action.get("redirectTargetId", ""))
+	return ""
+
+
+func _format_counter_aim_action(action: Dictionary) -> String:
+	var aiming_player_id := _action_aiming_player_id(action)
+	if aiming_player_id == "":
+		return "使用反制瞄准"
+
+	var redirect_target_id := _action_redirect_target_id(action)
+	if redirect_target_id == "":
+		return "反制瞄准：让%s放弃瞄准" % _format_player_name(aiming_player_id)
+	return "反制瞄准：让%s瞄准%s" % [
+		_format_player_name(aiming_player_id),
+		_format_player_name(redirect_target_id),
+	]
+
+
 func _format_action_target_names(action: Dictionary) -> String:
 	var names: Array[String] = []
 	for target_id in _action_target_ids(action):
@@ -757,6 +1044,27 @@ func _format_item_name(item: String) -> String:
 			return "替身盾牌"
 		_:
 			return item
+
+
+func _format_special_spawn(spawn: Dictionary) -> String:
+	if spawn.is_empty():
+		return "无"
+	var round_text := ""
+	if int(spawn.get("round", 0)) > 0:
+		round_text = "（第 %d 回合）" % int(spawn.get("round", 0))
+	return _format_special_item_name(str(spawn.get("item_type", ""))) + round_text
+
+
+func _format_special_item_name(item_type: String) -> String:
+	match item_type:
+		ActionTypesScript.SPECIAL_COUNTER_AIM:
+			return "反制瞄准"
+		ActionTypesScript.SPECIAL_TEMPORARY_PROTECTION:
+			return "临时保护"
+		ActionTypesScript.SPECIAL_FORCE_LAYER_SWAP:
+			return "强制换层"
+		_:
+			return item_type if item_type != "" else "特殊道具"
 
 
 func _format_game_result() -> String:

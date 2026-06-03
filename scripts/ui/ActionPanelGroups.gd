@@ -4,6 +4,7 @@ const ActionTypesScript := preload("res://scripts/core/ActionTypes.gd")
 
 const ACTION_CATEGORY_ECONOMY := "economy"
 const ACTION_CATEGORY_MOVEMENT := "movement"
+const ACTION_CATEGORY_SPECIAL := "special"
 const ACTION_CATEGORY_AIM := "aim"
 const ACTION_CATEGORY_ATTACK := "attack"
 const ACTION_CATEGORY_CONTROL := "control"
@@ -11,6 +12,7 @@ const ACTION_CATEGORY_DEFENSE := "defense"
 const ACTION_CATEGORY_ORDER := [
 	"economy",
 	"movement",
+	"special",
 	"aim",
 	"attack",
 	"control",
@@ -45,6 +47,8 @@ func action_category(option: Dictionary) -> String:
 		return ACTION_CATEGORY_ECONOMY
 	if action_type == ActionTypesScript.ACTION_DIG or action_type == ActionTypesScript.ACTION_APPROACH or action_type == ActionTypesScript.ACTION_MOVE_AWAY or action_type == ActionTypesScript.ACTION_KNIFE_APPROACH or action_type == ActionTypesScript.ACTION_SHOVEL_APPROACH:
 		return ACTION_CATEGORY_MOVEMENT
+	if action_type == ActionTypesScript.ACTION_PICK_SPECIAL_ITEM or action_type == ActionTypesScript.ACTION_USE_COUNTER_AIM or action_type == ActionTypesScript.ACTION_USE_TEMPORARY_PROTECTION or action_type == ActionTypesScript.ACTION_USE_FORCE_LAYER_SWAP:
+		return ACTION_CATEGORY_SPECIAL
 	if action_type == ActionTypesScript.ACTION_GUN_AIM or action_type == ActionTypesScript.ACTION_CANNON_AIM:
 		return ACTION_CATEGORY_AIM
 	if action_type == ActionTypesScript.ACTION_KNIFE_ATTACK or action_type == ActionTypesScript.ACTION_GUN_SHOOT or action_type == ActionTypesScript.ACTION_SHOVEL_ATTACK or action_type == ActionTypesScript.ACTION_CANNON_FIRE:
@@ -61,6 +65,8 @@ func category_label(category: String) -> String:
 		return "经济"
 	if category == ACTION_CATEGORY_MOVEMENT:
 		return "移动"
+	if category == ACTION_CATEGORY_SPECIAL:
+		return "特殊"
 	if category == ACTION_CATEGORY_AIM:
 		return "瞄准"
 	if category == ACTION_CATEGORY_ATTACK:

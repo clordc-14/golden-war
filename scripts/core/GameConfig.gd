@@ -7,6 +7,7 @@ const DEFAULT_CONFIG := {
 	"timers": {
 		"rpsSelectSeconds": 6,
 		"actionSelectSeconds": 20,
+		"reactionDuelSeconds": 5,
 	},
 	"players": {
 		"minPlayers": 2,
@@ -39,6 +40,24 @@ const DEFAULT_CONFIG := {
 		"company": 1,
 		"key": 1,
 		"substituteShield": 1,
+		"counterAim": 1,
+		"temporaryProtection": 1,
+		"forceLayerSwap": 1,
+	},
+	"attackConflictMode": "REACTION_DUEL",
+	"specialItems": {
+		"enabled": true,
+		"firstSpawnAfterRounds": 5,
+		"minRoundsBetweenSpawns": 3,
+		"spawnChance": 0.35,
+		"maxActivePerRound": 1,
+		"temporaryProtectionRounds": 3,
+		"rngSeed": 15015,
+		"pool": [
+			"COUNTER_AIM",
+			"TEMPORARY_PROTECTION",
+			"FORCE_LAYER_SWAP",
+		],
 	},
 }
 

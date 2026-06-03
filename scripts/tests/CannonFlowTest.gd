@@ -8,6 +8,8 @@ func _init() -> void:
 	var failed := false
 	failed = not _test_cannon_hits_two_targets_and_ignores_shield() or failed
 	failed = not _test_escape_aim_removes_cannon_target() or failed
+	failed = not _test_cannon_direct_fire_near_target_without_aim() or failed
+	failed = not _test_cannon_direct_fire_blocked_after_aiming() or failed
 
 	if failed:
 		print("Cannon flow tests failed.")
@@ -53,6 +55,45 @@ func _test_escape_aim_removes_cannon_target() -> bool:
 	_give_turn(room, ["P2"])
 	state.submit_action(room, "P2", {"type": ActionTypesScript.ACTION_ESCAPE_AIM, "payload": {}}, {})
 	return _expect(room["players"]["P1"].get("cannon_aim_target_ids", []) == ["P3"], "escape aim removes only escaping target")
+
+
+func _test_cannon_direct_fire_near_target_without_aim() -> bool:
+	var state := GameStateScript.new()
+	var room := state.create_local_room(2, {})
+	room["players"]["P1"]["inventory"]["cannon"] = 1
+	room["players"]["P1"]["inventory"]["cannonballs"] = 1
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
+
+	_give_turn(room, ["P1"])
+	state.submit_action(room, "P1", {
+		"type": ActionTypesScript.ACTION_CANNON_FIRE,
+		"payload": {"target_id": "P2"},
+	}, {})
+
+	return (
+		_expect(not bool(room["players"]["P2"].get("alive", true)), "near target can be hit by direct cannon fire")
+		and _expect(int(room["players"]["P1"]["inventory"].get("cannonballs", 0)) == 0, "direct cannon fire consumes cannonball")
+	)
+
+
+func _test_cannon_direct_fire_blocked_after_aiming() -> bool:
+	var state := GameStateScript.new()
+	var room := state.create_local_room(3, {})
+	room["players"]["P1"]["inventory"]["cannon"] = 1
+	room["players"]["P1"]["inventory"]["cannonballs"] = 1
+	room["players"]["P1"]["cannon_aim_target_ids"] = ["P3"]
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
+
+	_give_turn(room, ["P1"])
+	var validation := state.validate_action(room, "P1", {
+		"type": ActionTypesScript.ACTION_CANNON_FIRE,
+		"payload": {"target_id": "P2"},
+	}, {})
+
+	return (
+		_expect(not bool(validation.get("ok", true)), "aimed cannon cannot direct-fire a nearby target")
+		and _expect(str(validation.get("reason", "")).contains("已有大炮瞄准目标"), "direct fire explains aimed-state block")
+	)
 
 
 func _give_turn(room: Dictionary, action_player_queue: Array[String]) -> void:

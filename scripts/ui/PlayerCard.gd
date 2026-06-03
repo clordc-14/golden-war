@@ -8,6 +8,7 @@ var status_label: Label
 var money_label: Label
 var layer_label: Label
 var inventory_label: Label
+var special_label: Label
 var aim_label: Label
 var control_label: Label
 var relation_label: Label
@@ -23,6 +24,7 @@ func render(player: Dictionary, relation: String, is_current: bool, aimed_by_ids
 	money_label.text = "金钱：%d" % int(player.get("money", 0))
 	layer_label.text = "层级：" + _format_layer(player.get("layer", ActionTypesScript.LAYER_UPPER))
 	inventory_label.text = _format_inventory(player.get("inventory", {}))
+	special_label.text = _format_special_inventory(player)
 	aim_label.text = "被瞄准：" + ("无" if aimed_by_ids.is_empty() else _join_names(aimed_by_ids))
 	control_label.text = _format_control_state(player)
 	relation_label.text = "与当前操作：" + _format_relation(relation)
@@ -42,6 +44,7 @@ func _ensure_ui() -> void:
 	money_label = _make_label(14)
 	layer_label = _make_label(14)
 	inventory_label = _make_label(14)
+	special_label = _make_label(14)
 	aim_label = _make_label(14)
 	control_label = _make_label(14)
 	relation_label = _make_label(14)
@@ -52,6 +55,7 @@ func _ensure_ui() -> void:
 	box.add_child(money_label)
 	box.add_child(layer_label)
 	box.add_child(inventory_label)
+	box.add_child(special_label)
 	box.add_child(aim_label)
 	box.add_child(control_label)
 	box.add_child(relation_label)
@@ -83,6 +87,22 @@ func _format_inventory(inventory: Dictionary) -> String:
 		int(inventory.get("substituteShield", 0)),
 		int(inventory.get("company", 0)),
 		int(inventory.get("key", 0)),
+	]
+
+
+func _format_special_inventory(player: Dictionary) -> String:
+	var special_inventory: Dictionary = player.get("special_inventory", {})
+	var protection_rounds := int(player.get("temporary_protection_rounds", 0))
+	var protection_blocks := int(player.get("temporary_protection_blocks", 0))
+	var protection_text := "无"
+	if protection_rounds > 0 and protection_blocks > 0:
+		protection_text = "%d 回合/%d 次" % [protection_rounds, protection_blocks]
+
+	return "特殊：反瞄 %d｜保护 %d｜换层 %d｜护罩 %s" % [
+		int(special_inventory.get("counterAim", 0)),
+		int(special_inventory.get("temporaryProtection", 0)),
+		int(special_inventory.get("forceLayerSwap", 0)),
+		protection_text,
 	]
 
 
@@ -138,12 +158,12 @@ func _format_distance_state(near_player_names: Array[String]) -> String:
 	return _join_names(parts)
 
 
-func _join_names(names: Array[String]) -> String:
+func _join_names(names: Array) -> String:
 	var text := ""
 	for index in range(names.size()):
 		if index > 0:
 			text += "、"
-		text += names[index]
+		text += str(names[index])
 	return text
 
 

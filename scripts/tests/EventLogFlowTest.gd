@@ -1,6 +1,7 @@
 extends SceneTree
 
 const ActionTypesScript := preload("res://scripts/core/ActionTypes.gd")
+const EventLoggerScript := preload("res://scripts/core/EventLogger.gd")
 const GameStateScript := preload("res://scripts/core/GameState.gd")
 
 
@@ -28,9 +29,17 @@ func _test_event_history_keeps_full_replay_log() -> bool:
 
 	var visible_events: Array = room.get("events", [])
 	var history_events: Array = room.get("event_history", [])
+	var newest_event: Dictionary = history_events[-1]
 	return (
 		_expect(visible_events.size() == 80, "visible log keeps latest 80 entries")
 		and _expect(history_events.size() > visible_events.size(), "history log keeps full replay entries")
+		and _expect(typeof(history_events[-1]) == TYPE_DICTIONARY, "event history stores structured event records")
+		and _expect(int(newest_event.get("schema_version", 0)) == EventLoggerScript.EVENT_SCHEMA_VERSION, "event record keeps schema version")
+		and _expect(newest_event.get("category", "") == EventLoggerScript.DEFAULT_CATEGORY, "event record keeps category")
+		and _expect(newest_event.has("round"), "event record keeps round number")
+		and _expect(newest_event.has("phase"), "event record keeps phase")
+		and _expect(newest_event.has("message"), "event record keeps message")
+		and _expect(newest_event.has("text"), "event record keeps display text")
 		and _expect(_events_contain(history_events, "复盘日志 0"), "history keeps earliest replay entry")
 		and _expect(_events_contain(history_events, "复盘日志 94"), "history keeps newest replay entry")
 		and _expect(not _events_contain(visible_events, "复盘日志 0"), "visible log still drops old entries")
@@ -143,18 +152,20 @@ func _give_turn(room: Dictionary, action_player_queue: Array[String]) -> void:
 
 
 func _events_contain(events: Array, text: String) -> bool:
+	var state := GameStateScript.new()
 	for event_value in events:
-		if str(event_value).contains(text):
+		if state.event_text(event_value).contains(text):
 			return true
 	return false
 
 
 func _event_text(room: Dictionary) -> String:
+	var state := GameStateScript.new()
 	var text := ""
 	for event_value in room.get("event_history", room.get("events", [])):
 		if text != "":
 			text += "\n"
-		text += str(event_value)
+		text += state.event_text(event_value)
 	return text
 
 

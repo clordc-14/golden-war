@@ -12,6 +12,12 @@ const SCENARIO_BOX_CONTROL := "box_control"
 const SCENARIO_CANNON_STRIKE := "cannon_strike"
 const SCENARIO_SUBSTITUTE_DEFENSE := "substitute_defense"
 const SCENARIO_COMPANY_ENGINE := "company_engine"
+const SCENARIO_COWBOY_DUEL := "cowboy_duel"
+const SCENARIO_MULTI_COWBOY_DUEL := "multi_cowboy_duel"
+const SCENARIO_SPECIAL_ITEM_REFRESH := "special_item_refresh"
+const SCENARIO_COUNTER_AIM := "counter_aim"
+const SCENARIO_TEMPORARY_PROTECTION := "temporary_protection"
+const SCENARIO_FORCE_LAYER_SWAP := "force_layer_swap"
 const SCENARIO_DEMO_TWO_PLAYER_ROUTE := "demo_two_player_route"
 const SCENARIO_DEMO_THREE_PLAYER_ROUTE := "demo_three_player_route"
 const SCENARIO_DEMO_REHEARSAL := "demo_rehearsal"
@@ -68,6 +74,42 @@ func list_scenarios() -> Array[Dictionary]:
 			"player_count": 2,
 		},
 		{
+			"id": SCENARIO_COWBOY_DUEL,
+			"name": "牛仔对决",
+			"description": "P1 与 P2 都有小刀且互相靠近；两人同回合攻击会进入牛仔对决反应窗口。",
+			"player_count": 2,
+		},
+		{
+			"id": SCENARIO_MULTI_COWBOY_DUEL,
+			"name": "多人牛仔对决",
+			"description": "P1/P2/P3 构成互打链路，P4 可执行非互打攻击，用于验证反应排序与威胁等级结算。",
+			"player_count": 4,
+		},
+		{
+			"id": SCENARIO_SPECIAL_ITEM_REFRESH,
+			"name": "特殊道具刷新",
+			"description": "第 6 回合已生成一种特殊道具，可测试行动权获取；刷新规则要求前 5 回合不出现，出现间隔至少 3 个完整回合。",
+			"player_count": 2,
+		},
+		{
+			"id": SCENARIO_COUNTER_AIM,
+			"name": "反制瞄准",
+			"description": "P2 持有反制瞄准且正被 P1 的枪和 P3 的大炮瞄准，可直接测试让原瞄准方改瞄其他存活玩家或放弃瞄准。",
+			"player_count": 3,
+		},
+		{
+			"id": SCENARIO_TEMPORARY_PROTECTION,
+			"name": "临时保护",
+			"description": "P2 持有临时保护和盾牌，P1 可用小刀攻击；先让 P2 使用保护，再确认保护罩像盾牌一样抵挡伤害且优先于盾牌消耗。",
+			"player_count": 2,
+		},
+		{
+			"id": SCENARIO_FORCE_LAYER_SWAP,
+			"name": "强制换层",
+			"description": "P2 持有强制换层且与 P1 靠近并被瞄准，可直接测试换层和关系清理。",
+			"player_count": 3,
+		},
+		{
 			"id": SCENARIO_DEMO_TWO_PLAYER_ROUTE,
 			"name": "2 人演示路线",
 			"description": "P1 已拥有小刀并靠近 P2，可直接演示行动结算、淘汰和胜利。",
@@ -110,6 +152,18 @@ func create_room(scenario_id: String, config: Dictionary = {}) -> Dictionary:
 			_setup_substitute_defense_room(room, state)
 		SCENARIO_COMPANY_ENGINE:
 			_setup_company_engine_room(room)
+		SCENARIO_COWBOY_DUEL:
+			_setup_cowboy_duel_room(room, state)
+		SCENARIO_MULTI_COWBOY_DUEL:
+			_setup_multi_cowboy_duel_room(room, state)
+		SCENARIO_SPECIAL_ITEM_REFRESH:
+			_setup_special_item_refresh_room(room)
+		SCENARIO_COUNTER_AIM:
+			_setup_counter_aim_room(room)
+		SCENARIO_TEMPORARY_PROTECTION:
+			_setup_temporary_protection_room(room, state)
+		SCENARIO_FORCE_LAYER_SWAP:
+			_setup_force_layer_swap_room(room, state)
 		SCENARIO_DEMO_TWO_PLAYER_ROUTE:
 			_setup_demo_two_player_route_room(room, state)
 		SCENARIO_DEMO_THREE_PLAYER_ROUTE:
@@ -211,6 +265,71 @@ func _setup_company_engine_room(room: Dictionary) -> void:
 	_setup_action_phase(room, ["P1"])
 	room["players"]["P1"]["money"] = 2
 	room["players"]["P1"]["inventory"]["company"] = 1
+
+
+func _setup_cowboy_duel_room(room: Dictionary, state) -> void:
+	_setup_action_phase(room, ["P1", "P2"])
+	room["attack_conflict_mode"] = GameStateScript.ATTACK_CONFLICT_MODE_REACTION_DUEL
+	room["reaction_duel_seconds"] = 5.0
+	room["players"]["P1"]["inventory"]["knife"] = 1
+	room["players"]["P2"]["inventory"]["knife"] = 1
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
+
+
+func _setup_multi_cowboy_duel_room(room: Dictionary, state) -> void:
+	_setup_action_phase(room, ["P1", "P2", "P3", "P4"])
+	room["attack_conflict_mode"] = GameStateScript.ATTACK_CONFLICT_MODE_REACTION_DUEL
+	room["reaction_duel_seconds"] = 5.0
+	room["players"]["P1"]["inventory"]["knife"] = 1
+	room["players"]["P2"]["inventory"]["knife"] = 1
+	room["players"]["P3"]["inventory"]["knife"] = 1
+	room["players"]["P4"]["inventory"]["gun"] = 1
+	room["players"]["P4"]["inventory"]["bullets"] = 1
+	room["players"]["P4"]["gun_aim_target_id"] = "P1"
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
+	state.set_pair_distance(room, "P2", "P3", ActionTypesScript.DISTANCE_NEAR)
+	state.set_pair_distance(room, "P3", "P1", ActionTypesScript.DISTANCE_NEAR)
+
+
+func _setup_special_item_refresh_room(room: Dictionary) -> void:
+	_setup_action_phase(room, ["P1"])
+	room["round"] = 6
+	room["special_items_enabled"] = true
+	room["special_item_first_spawn_after_rounds"] = 5
+	room["special_item_min_rounds_between_spawns"] = 3
+	room["last_special_item_round"] = 6
+	room["active_special_item"] = {
+		"item_type": ActionTypesScript.SPECIAL_COUNTER_AIM,
+		"round": 6,
+	}
+	room["next_special_item"] = {}
+
+
+func _setup_counter_aim_room(room: Dictionary) -> void:
+	_setup_action_phase(room, ["P2"])
+	room["players"]["P2"]["special_inventory"]["counterAim"] = 1
+	room["players"]["P1"]["inventory"]["gun"] = 1
+	room["players"]["P1"]["gun_aim_target_id"] = "P2"
+	room["players"]["P3"]["inventory"]["cannon"] = 1
+	room["players"]["P3"]["cannon_aim_target_ids"] = ["P2"]
+
+
+func _setup_temporary_protection_room(room: Dictionary, state) -> void:
+	_setup_action_phase(room, ["P2"])
+	room["players"]["P2"]["special_inventory"]["temporaryProtection"] = 1
+	room["players"]["P2"]["inventory"]["shield"] = 1
+	room["players"]["P1"]["inventory"]["knife"] = 1
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
+
+
+func _setup_force_layer_swap_room(room: Dictionary, state) -> void:
+	_setup_action_phase(room, ["P2"])
+	room["players"]["P2"]["special_inventory"]["forceLayerSwap"] = 1
+	room["players"]["P1"]["inventory"]["gun"] = 1
+	room["players"]["P1"]["gun_aim_target_id"] = "P2"
+	room["players"]["P3"]["inventory"]["cannon"] = 1
+	room["players"]["P3"]["cannon_aim_target_ids"] = ["P2"]
+	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
 
 
 func _setup_demo_two_player_route_room(room: Dictionary, state) -> void:

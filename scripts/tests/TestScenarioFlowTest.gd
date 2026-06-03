@@ -3,6 +3,7 @@ extends SceneTree
 const ActionTypesScript := preload("res://scripts/core/ActionTypes.gd")
 const GameStateScript := preload("res://scripts/core/GameState.gd")
 const TestScenariosScript := preload("res://scripts/core/TestScenarios.gd")
+const PlayerCardScene := preload("res://scenes/ui/PlayerCard.tscn")
 
 
 func _init() -> void:
@@ -12,7 +13,9 @@ func _init() -> void:
 	failed = not _test_distance_scenario_blocks_different_layer() or failed
 	failed = not _test_attack_scenario_shield_blocks() or failed
 	failed = not _test_draw_scenario_can_end_in_draw() or failed
+	failed = not _test_cowboy_duel_scenario_enters_reaction_phase() or failed
 	failed = not _test_demo_rehearsal_scenario_is_ready() or failed
+	failed = not _test_player_card_renders_scenario_cannon_targets() or failed
 
 	if failed:
 		print("Test scenario flow tests failed.")
@@ -106,6 +109,31 @@ func _test_draw_scenario_can_end_in_draw() -> bool:
 	)
 
 
+func _test_cowboy_duel_scenario_enters_reaction_phase() -> bool:
+	var scenarios := TestScenariosScript.new()
+	var state := GameStateScript.new()
+	var room := scenarios.create_room(TestScenariosScript.SCENARIO_COWBOY_DUEL, {})
+
+	state.submit_action(room, "P1", {
+		"type": ActionTypesScript.ACTION_KNIFE_ATTACK,
+		"payload": {"target_id": "P2"},
+	}, {})
+	state.submit_action(room, "P2", {
+		"type": ActionTypesScript.ACTION_KNIFE_ATTACK,
+		"payload": {"target_id": "P1"},
+	}, {})
+
+	if not _expect(room.get("phase") == ActionTypesScript.PHASE_REACTION_DUEL, "cowboy scenario enters reaction duel"):
+		return false
+
+	state.submit_reaction_duel(room, "P1", 100.0, {})
+	state.submit_reaction_duel(room, "P2", 350.0, {})
+	return (
+		_expect(room.get("phase") == ActionTypesScript.PHASE_GAME_OVER, "cowboy scenario resolves after clicks")
+		and _expect(room.get("winner_id") == "P1", "cowboy scenario faster P1 wins")
+	)
+
+
 func _test_demo_rehearsal_scenario_is_ready() -> bool:
 	var scenarios := TestScenariosScript.new()
 	var state := GameStateScript.new()
@@ -133,6 +161,18 @@ func _test_demo_rehearsal_scenario_is_ready() -> bool:
 		and _expect(not bool(p3_approach.get("ok", true)), "demo rehearsal exposes different-layer approach failure")
 		and _expect(bool(p2_shoot.get("ok", false)), "demo rehearsal can shoot the aimed target")
 	)
+
+
+func _test_player_card_renders_scenario_cannon_targets() -> bool:
+	var scenarios := TestScenariosScript.new()
+	var room := scenarios.create_room(TestScenariosScript.SCENARIO_COUNTER_AIM, {})
+	var card = PlayerCardScene.instantiate()
+	var aimed_by_ids: Array[String] = []
+	var near_player_names: Array[String] = []
+	card.render(room["players"]["P3"], ActionTypesScript.RELATION_SELF, false, aimed_by_ids, near_player_names)
+	var rendered_text: String = card.control_label.text
+	card.free()
+	return _expect(rendered_text.contains("P2"), "player card renders untyped scenario cannon targets")
 
 
 func _find_buy_option(options: Array, item: String) -> Dictionary:

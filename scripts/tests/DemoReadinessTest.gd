@@ -15,6 +15,7 @@ func _init() -> void:
 	failed = not _test_gun_rule_allows_aim_or_near() or failed
 	failed = not _test_demo_rehearsal_scene_exposes_core_states() or failed
 	failed = not _test_day_two_scenarios_expose_complete_rules() or failed
+	failed = not _test_day_fifteen_scenarios_expose_special_items() or failed
 	failed = not _test_event_log_is_capped_for_long_playtest() or failed
 	failed = not _test_windows_export_preset_is_ready_for_demo_package() or failed
 
@@ -289,6 +290,54 @@ func _test_day_two_scenarios_expose_complete_rules() -> bool:
 	return _expect(int(company_room["players"]["P1"].get("money", 0)) == 3, "company scenario pays next-round income")
 
 
+func _test_day_fifteen_scenarios_expose_special_items() -> bool:
+	var scenarios := TestScenariosScript.new()
+	var state := GameStateScript.new()
+	var ids := []
+	for scenario_value in scenarios.list_scenarios():
+		var scenario = scenario_value
+		ids.append(str(scenario.get("id", "")))
+
+	if not (
+		_expect(ids.has(TestScenariosScript.SCENARIO_SPECIAL_ITEM_REFRESH), "day 15 exposes special refresh scenario")
+		and _expect(ids.has(TestScenariosScript.SCENARIO_COUNTER_AIM), "day 15 exposes counter aim scenario")
+		and _expect(ids.has(TestScenariosScript.SCENARIO_TEMPORARY_PROTECTION), "day 15 exposes temporary protection scenario")
+		and _expect(ids.has(TestScenariosScript.SCENARIO_FORCE_LAYER_SWAP), "day 15 exposes force layer swap scenario")
+	):
+		return false
+
+	var refresh_room := scenarios.create_room(TestScenariosScript.SCENARIO_SPECIAL_ITEM_REFRESH, {})
+	var refresh_actions := state.get_available_actions(refresh_room, "P1", {})
+	if not (
+		_expect(str(refresh_room.get("active_special_item", {}).get("item_type", "")) == ActionTypesScript.SPECIAL_COUNTER_AIM, "refresh scenario starts with one active special item")
+		and _expect(_has_action(refresh_actions, ActionTypesScript.ACTION_PICK_SPECIAL_ITEM), "refresh scenario exposes pick special item action")
+	):
+		return false
+
+	var counter_room := scenarios.create_room(TestScenariosScript.SCENARIO_COUNTER_AIM, {})
+	var counter_actions := state.get_available_actions(counter_room, "P2", {})
+	if not (
+		_expect(int(counter_room["players"]["P2"]["special_inventory"].get("counterAim", 0)) == 1, "counter scenario gives P2 counter aim")
+		and _expect(_has_action(counter_actions, ActionTypesScript.ACTION_USE_COUNTER_AIM), "counter scenario exposes counter aim action")
+	):
+		return false
+
+	var protection_room := scenarios.create_room(TestScenariosScript.SCENARIO_TEMPORARY_PROTECTION, {})
+	var protection_actions := state.get_available_actions(protection_room, "P2", {})
+	if not (
+		_expect(int(protection_room["players"]["P2"]["special_inventory"].get("temporaryProtection", 0)) == 1, "protection scenario gives P2 temporary protection")
+		and _expect(_has_action(protection_actions, ActionTypesScript.ACTION_USE_TEMPORARY_PROTECTION), "protection scenario exposes temporary protection action")
+	):
+		return false
+
+	var swap_room := scenarios.create_room(TestScenariosScript.SCENARIO_FORCE_LAYER_SWAP, {})
+	var swap_actions := state.get_available_actions(swap_room, "P2", {})
+	return (
+		_expect(int(swap_room["players"]["P2"]["special_inventory"].get("forceLayerSwap", 0)) == 1, "swap scenario gives P2 force layer swap")
+		and _expect(_has_action(swap_actions, ActionTypesScript.ACTION_USE_FORCE_LAYER_SWAP), "swap scenario exposes force layer swap action")
+	)
+
+
 func _test_event_log_is_capped_for_long_playtest() -> bool:
 	var state := GameStateScript.new()
 	var room := state.create_local_room(2, {})
@@ -342,6 +391,14 @@ func _make_manual_action_room(state, player_count: int, action_player_queue: Arr
 	room["action_player_queue"] = action_player_queue
 	room["pending_actions"] = {}
 	return room
+
+
+func _has_action(actions: Array, action_type: String) -> bool:
+	for option_value in actions:
+		var option: Dictionary = option_value
+		if option.get("type", "") == action_type and bool(option.get("enabled", false)):
+			return true
+	return false
 
 
 func _expect(condition: bool, message: String) -> bool:

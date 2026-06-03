@@ -21,7 +21,7 @@ func _test_box_lock_unlock_and_escape_flow() -> bool:
 	var state := GameStateScript.new()
 	var room := state.create_local_room(2, {})
 	room["players"]["P1"]["inventory"]["box"] = 1
-	room["players"]["P2"]["money"] = 1
+	room["players"]["P2"]["money"] = 2
 	state.set_pair_distance(room, "P1", "P2", ActionTypesScript.DISTANCE_NEAR)
 
 	_give_turn(room, ["P1"])
@@ -34,8 +34,18 @@ func _test_box_lock_unlock_and_escape_flow() -> bool:
 	if not _expect(room["players"]["P2"].get("box_state") == ActionTypesScript.BOX_LOCKED, "target box is locked"):
 		return false
 
+	_give_turn(room, ["P2"])
 	var earn_validation := state.validate_action(room, "P2", {"type": ActionTypesScript.ACTION_EARN, "payload": {}}, {})
-	if not _expect(not bool(earn_validation.get("ok", true)), "locked player cannot earn"):
+	if not _expect(bool(earn_validation.get("ok", false)), "locked player can earn"):
+		return false
+
+	state.submit_action(room, "P2", {"type": ActionTypesScript.ACTION_EARN, "payload": {}}, {})
+	if not _expect(int(room["players"]["P2"].get("money", 0)) == 3, "locked player earns money"):
+		return false
+
+	_give_turn(room, ["P2"])
+	state.submit_action(room, "P2", {"type": ActionTypesScript.ACTION_BUY, "payload": {"item": ActionTypesScript.ITEM_SHIELD}}, {})
+	if not _expect(int(room["players"]["P2"]["inventory"].get("shield", 0)) == 1, "locked player can buy non-key item"):
 		return false
 
 	_give_turn(room, ["P2"])
